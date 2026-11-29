@@ -1,4 +1,4 @@
-const CACHE_NAME = 'open-tennis-v75-desktop-dashboard';
+const CACHE_NAME = 'open-tennis-v76-telegram-schedule';
 
 const CORE_ASSETS = [
   './',

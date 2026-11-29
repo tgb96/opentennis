@@ -1,0 +1,524 @@
+function doPost(request) {
+  try {
+    telegramHandleWebhook_(request || {});
+  } catch (error) {
+    console.error("Telegram webhook: " + (error && error.stack || error));
+  }
+  return ContentService.createTextOutput("ok");
+}
+
+function telegramConfigureBot(token, adminUserId) {
+  adminAssertAuthorized_();
+  var cleanToken = String(token || "").trim();
+  if (!/^\d+:[A-Za-z0-9_-]+$/.test(cleanToken)) throw new Error("La clave del bot no es válida.");
+
+  var properties = PropertiesService.getScriptProperties();
+  properties.setProperty(ADMIN_CONFIG.TELEGRAM_BOT_TOKEN_PROPERTY, cleanToken);
+  if (String(adminUserId || "").trim()) {
+    properties.setProperty(ADMIN_CONFIG.TELEGRAM_ADMIN_USER_ID_PROPERTY, String(adminUserId).trim());
+  }
+  if (!properties.getProperty(ADMIN_CONFIG.TELEGRAM_WEBHOOK_SECRET_PROPERTY)) {
+    properties.setProperty(
+      ADMIN_CONFIG.TELEGRAM_WEBHOOK_SECRET_PROPERTY,
+      Utilities.getUuid().replace(/-/g, "") + Utilities.getUuid().replace(/-/g, "")
+    );
+  }
+  return telegramRegisterWebhook_();
+}
+
+function telegramAuthorizeAdmin(userId) {
+  adminAssertAuthorized_();
+  var cleanId = String(userId || "").trim();
+  if (!/^\d+$/.test(cleanId)) throw new Error("El ID de Telegram no es válido.");
+  PropertiesService.getScriptProperties()
+    .setProperty(ADMIN_CONFIG.TELEGRAM_ADMIN_USER_ID_PROPERTY, cleanId);
+  return { ok: true, adminUserId: cleanId };
+}
+
+function telegramRegisterWebhook() {
+  adminAssertAuthorized_();
+  return telegramRegisterWebhook_();
+}
+
+function telegramRegisterWebhook_() {
+  var properties = PropertiesService.getScriptProperties();
+  var token = properties.getProperty(ADMIN_CONFIG.TELEGRAM_BOT_TOKEN_PROPERTY);
+  var secret = properties.getProperty(ADMIN_CONFIG.TELEGRAM_WEBHOOK_SECRET_PROPERTY);
+  var deploymentUrl = properties.getProperty(ADMIN_CONFIG.TELEGRAM_WEB_APP_URL_PROPERTY) || ScriptApp.getService().getUrl();
+  if (!token || !secret || !deploymentUrl) throw new Error("Falta configurar o desplegar el bot.");
+
+  var webhookUrl = deploymentUrl + (deploymentUrl.indexOf("?") >= 0 ? "&" : "?") +
+    "telegram=" + encodeURIComponent(secret);
+  var response = UrlFetchApp.fetch("https://api.telegram.org/bot" + token + "/setWebhook", {
+    method: "post",
+    contentType: "application/json",
+    payload: JSON.stringify({
+      url: webhookUrl,
+      allowed_updates: ["message"],
+      drop_pending_updates: true
+    }),
+    muteHttpExceptions: true
+  });
+  var result = JSON.parse(response.getContentText() || "{}");
+  if (!result.ok) throw new Error("Telegram rechazó el webhook: " + (result.description || "error desconocido"));
+  return { ok: true, webhookConfigured: true, adminConfigured: Boolean(properties.getProperty(ADMIN_CONFIG.TELEGRAM_ADMIN_USER_ID_PROPERTY)) };
+}
+
+function telegramHandleWebhook_(request) {
+  var properties = PropertiesService.getScriptProperties();
+  var expectedSecret = properties.getProperty(ADMIN_CONFIG.TELEGRAM_WEBHOOK_SECRET_PROPERTY);
+  var receivedSecret = request && request.parameter && request.parameter.telegram;
+  if (!expectedSecret || receivedSecret !== expectedSecret) return;
+
+  var update = JSON.parse(String(request.postData && request.postData.contents || "{}"));
+  var message = update.message;
+  if (!message || !message.from || !message.chat || message.chat.type !== "private") return;
+
+  var chatId = String(message.chat.id || "");
+  var userId = String(message.from.id || "");
+  var text = String(message.text || message.caption || "").trim();
+  if (!text) return telegramSendMessage_(chatId, "Por ahora necesito que me envíes el resultado o la programación como texto.");
+
+  var adminId = properties.getProperty(ADMIN_CONFIG.TELEGRAM_ADMIN_USER_ID_PROPERTY);
+  if (!adminId) {
+    if (/^\/start(?:@\w+)?$/i.test(text)) {
+      telegramSendMessage_(chatId,
+        "Bot creado correctamente. Tu ID de Telegram es " + userId +
+        ". Falta autorizar este ID desde el administrador antes de modificar datos.");
+    }
+    return;
+  }
+  if (userId !== adminId || chatId !== adminId) return;
+
+  if (/^\/start(?:@\w+)?$/i.test(text) || /^\/ayuda(?:@\w+)?$/i.test(text)) {
+    return telegramSendMessage_(chatId, telegramHelpText_());
+  }
+  if (/^\/cancelar(?:@\w+)?$/i.test(text)) {
+    telegramClearPending_(chatId);
+    return telegramSendMessage_(chatId, "Operación cancelada. No se modificó ningún dato.");
+  }
+  if (/^\/confirmar(?:@\w+)?$/i.test(text)) return telegramConfirmPending_(chatId);
+  if (/^\/programacion(?:@\w+)?$/i.test(text)) return telegramSendCurrentSchedule_(chatId);
+
+  var dashboard = adminGetDashboard_();
+  var parsed;
+  if (/solicitud\s+de\s+canchas/i.test(text)) {
+    parsed = telegramParseSchedule_(text, dashboard.matches || []);
+  } else {
+    parsed = telegramParseResult_(text, dashboard.matches || [], adminToday_());
+  }
+  telegramSetPending_(chatId, parsed);
+  return telegramSendMessage_(chatId, telegramPendingPreview_(parsed));
+}
+
+function telegramHelpText_() {
+  return [
+    "Open Tennis Huechuraba",
+    "",
+    "Envíame un resultado o pega la programación semanal completa. Primero te mostraré una vista previa y solo guardaré cuando respondas /confirmar.",
+    "",
+    "/confirmar · guardar la vista previa",
+    "/cancelar · descartar",
+    "/programacion · revisar la programación vigente",
+    "/ayuda · ver estas instrucciones"
+  ].join("\n");
+}
+
+function telegramSendMessage_(chatId, text) {
+  var token = PropertiesService.getScriptProperties().getProperty(ADMIN_CONFIG.TELEGRAM_BOT_TOKEN_PROPERTY);
+  if (!token) throw new Error("El bot no tiene una clave configurada.");
+  var response = UrlFetchApp.fetch("https://api.telegram.org/bot" + token + "/sendMessage", {
+    method: "post",
+    contentType: "application/json",
+    payload: JSON.stringify({ chat_id: chatId, text: String(text || ""), disable_web_page_preview: true }),
+    muteHttpExceptions: true
+  });
+  var result = JSON.parse(response.getContentText() || "{}");
+  if (!result.ok) throw new Error("No se pudo responder por Telegram: " + (result.description || "error desconocido"));
+  return result;
+}
+
+function telegramSetPending_(chatId, pending) {
+  var record = Object.assign({}, pending, { createdAt: new Date().toISOString() });
+  PropertiesService.getScriptProperties().setProperty(
+    ADMIN_CONFIG.TELEGRAM_PENDING_PREFIX + chatId,
+    JSON.stringify(record)
+  );
+}
+
+function telegramGetPending_(chatId) {
+  var raw = PropertiesService.getScriptProperties().getProperty(ADMIN_CONFIG.TELEGRAM_PENDING_PREFIX + chatId);
+  if (!raw) return null;
+  var pending = JSON.parse(raw);
+  var created = new Date(pending.createdAt || 0);
+  var age = new Date().getTime() - created.getTime();
+  if (!created.getTime() || age < 0 || age > ADMIN_CONFIG.TELEGRAM_PENDING_MINUTES * 60 * 1000) {
+    telegramClearPending_(chatId);
+    return null;
+  }
+  return pending;
+}
+
+function telegramClearPending_(chatId) {
+  PropertiesService.getScriptProperties().deleteProperty(ADMIN_CONFIG.TELEGRAM_PENDING_PREFIX + chatId);
+}
+
+function telegramConfirmPending_(chatId) {
+  var pending = telegramGetPending_(chatId);
+  if (!pending) return telegramSendMessage_(chatId, "No hay una operación pendiente o la vista previa ya venció.");
+
+  var lock = LockService.getScriptLock();
+  lock.waitLock(15000);
+  try {
+    if (pending.kind === "result") {
+      var dashboard = adminGetDashboard_();
+      var current = (dashboard.matches || []).find(function(match) { return match.matchId === pending.matchId; });
+      if (!current) throw new Error("El partido ya no existe en la programación.");
+      if (adminIsFinalStatus_(current.status)) throw new Error("Ese partido ya tiene un resultado registrado.");
+      adminSaveMatch_(pending.payload);
+      telegramClearPending_(chatId);
+      return telegramSendMessage_(chatId, "✅ Resultado guardado: " + pending.summary);
+    }
+    if (pending.kind === "schedule") {
+      var schedule = {
+        week: pending.week,
+        updatedAt: new Date().toISOString(),
+        slots: pending.slots
+      };
+      PropertiesService.getScriptProperties().setProperty(
+        ADMIN_CONFIG.TELEGRAM_LIVE_SCHEDULE_PROPERTY,
+        JSON.stringify(schedule)
+      );
+      telegramClearPending_(chatId);
+      return telegramSendMessage_(chatId, "✅ Programación semanal actualizada. " + pending.slots.length + " bloques guardados.");
+    }
+    throw new Error("La operación pendiente no es reconocida.");
+  } catch (error) {
+    return telegramSendMessage_(chatId, "No se guardó nada: " + error.message);
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function telegramPendingPreview_(pending) {
+  if (pending.kind === "result") {
+    return [
+      "Vista previa del resultado",
+      pending.category ? "Categoría " + pending.category + " · Semana " + pending.week : "Semana " + pending.week,
+      pending.summary,
+      "Fecha: " + pending.date,
+      "",
+      "Responde /confirmar para guardar o /cancelar para descartar."
+    ].filter(Boolean).join("\n");
+  }
+  var counts = pending.counts || {};
+  return [
+    "Vista previa de la programación · Semana " + pending.week,
+    pending.slots.length + " bloques detectados",
+    "Escalerilla: " + (counts.escalerilla || 0) + " · Amistosos/uso club: " + (counts.amistoso || 0),
+    "Libres: " + (counts.libre || 0) + " · Sin asignar: " + (counts.sin_asignar || 0),
+    "",
+    "Responde /confirmar para reemplazar la programación semanal o /cancelar para descartar."
+  ].join("\n");
+}
+
+function telegramParseResult_(text, matches, today) {
+  var cleanText = String(text || "").trim();
+  var wo = cleanText.match(/^(.+?)\s+pasa\s+(?:w\s*\/?\s*o|walkover)\s+a\s+(.+?)\s*$/i);
+  if (wo) return telegramBuildWoPending_(wo[1], wo[2], matches, today);
+
+  var lines = cleanText.split(/\r?\n/).map(function(line) { return line.trim(); }).filter(Boolean);
+  if (lines.length !== 2) throw new Error("Envía dos líneas: un jugador y su marcador en cada línea.");
+  var scoreLines = lines.map(telegramParseScoreLine_);
+  var resolved = telegramFindMatch_(scoreLines[0].name, scoreLines[1].name, matches, true);
+  var match = resolved.match;
+  var playerScores = {};
+  playerScores[resolved.firstIsPlayer1 ? "player1" : "player2"] = scoreLines[0].scores;
+  playerScores[resolved.firstIsPlayer1 ? "player2" : "player1"] = scoreLines[1].scores;
+  var score1 = playerScores.player1;
+  var score2 = playerScores.player2;
+  if (score1.length !== score2.length || score1.length < 2 || score1.length > 3) {
+    throw new Error("Ambos jugadores deben tener dos sets y, si corresponde, el super tie-break.");
+  }
+
+  var input = {
+    player1: match.player1,
+    player2: match.player2,
+    set1Player1: score1[0], set1Player2: score2[0],
+    set2Player1: score1[1], set2Player2: score2[1],
+    stbPlayer1: score1.length === 3 ? score1[2] : "",
+    stbPlayer2: score2.length === 3 ? score2[2] : ""
+  };
+  var calculated = adminCalculatePlayedResult_(input);
+  var payload = Object.assign({}, input, {
+    matchId: match.matchId,
+    status: ADMIN_STATUSES.JUGADO,
+    date: adminNormalizeDate_(today),
+    scheduleType: match.scheduleType || ADMIN_CONFIG.SCHEDULE_TYPES.OFICIAL,
+    notes: "Registrado mediante el bot de Telegram"
+  });
+  var winnerScore = calculated.winnerIndex === 0 ? score1 : score2;
+  var loserScore = calculated.winnerIndex === 0 ? score2 : score1;
+  var score = winnerScore.map(function(value, index) { return value + "-" + loserScore[index]; }).join(", ");
+  return {
+    kind: "result",
+    matchId: match.matchId,
+    week: match.week,
+    category: match.category,
+    date: payload.date,
+    payload: payload,
+    summary: calculated.winner + " venció a " + calculated.loser + " " + score
+  };
+}
+
+function telegramParseScoreLine_(line) {
+  var firstNumber = String(line || "").search(/\d/);
+  if (firstNumber < 1) throw new Error("No pude reconocer el nombre y el marcador en: " + line);
+  var name = line.slice(0, firstNumber).trim();
+  var scoreText = line.slice(firstNumber).trim();
+  if (!/^\d+(?:\s+\d+){1,2}$/.test(scoreText)) throw new Error("Marcador no reconocido en: " + line);
+  return { name: name, scores: scoreText.split(/\s+/).map(Number) };
+}
+
+function telegramBuildWoPending_(winnerHint, loserHint, matches, today) {
+  var resolved = telegramFindMatch_(winnerHint, loserHint, matches, true);
+  var match = resolved.match;
+  var winnerIsPlayer1 = resolved.firstIsPlayer1;
+  var winner = winnerIsPlayer1 ? match.player1 : match.player2;
+  var loser = winnerIsPlayer1 ? match.player2 : match.player1;
+  return {
+    kind: "result",
+    matchId: match.matchId,
+    week: match.week,
+    category: match.category,
+    date: adminNormalizeDate_(today),
+    payload: {
+      matchId: match.matchId,
+      status: winnerIsPlayer1 ? ADMIN_STATUSES.WO_J2 : ADMIN_STATUSES.WO_J1,
+      date: adminNormalizeDate_(today),
+      scheduleType: match.scheduleType || ADMIN_CONFIG.SCHEDULE_TYPES.OFICIAL,
+      notes: "W/O registrado mediante el bot de Telegram"
+    },
+    summary: winner + " ganó a " + loser + " por W/O 6-0, 6-0"
+  };
+}
+
+function telegramFindMatch_(firstHint, secondHint, matches, onlyUnplayed) {
+  var candidates = (matches || []).filter(function(match) {
+    if (!match || !match.player1 || !match.player2) return false;
+    if (onlyUnplayed && adminIsFinalStatus_(match.status)) return false;
+    return (
+      telegramHintMatchesPlayer_(firstHint, match.player1) && telegramHintMatchesPlayer_(secondHint, match.player2)
+    ) || (
+      telegramHintMatchesPlayer_(firstHint, match.player2) && telegramHintMatchesPlayer_(secondHint, match.player1)
+    );
+  });
+  if (!candidates.length) throw new Error("No encontré un partido pendiente entre " + firstHint + " y " + secondHint + ".");
+  if (candidates.length > 1) throw new Error("Hay más de un cruce pendiente entre esos jugadores; necesito que lo elijas en el administrador.");
+  var match = candidates[0];
+  return { match: match, firstIsPlayer1: telegramHintMatchesPlayer_(firstHint, match.player1) };
+}
+
+function telegramNormalizeHint_(value) {
+  return adminNormalizeText_(String(value || "")
+    .replace(/m[\u00b0º]\s*/ig, "maría ")
+    .replace(/[()]/g, " ")
+    .replace(/\b\(e\)\b/ig, " "))
+    .replace(/[^a-z0-9ñ ]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function telegramCanonicalHint_(value) {
+  var hint = telegramNormalizeHint_(value);
+  var aliases = {
+    "cata": "catalina valladares",
+    "catalina": "catalina valladares",
+    "cami": "kamila riquelme",
+    "kamila": "kamila riquelme",
+    "maria jose": "maria jose valladares",
+    "m jose": "maria jose valladares",
+    "nico": "nicolas collao",
+    "cristhian": "cristhian linares",
+    "christian": "cristhian linares"
+  };
+  if (hint === "herman") hint = "hernan";
+  return aliases[hint] || hint;
+}
+
+function telegramHintMatchesPlayer_(hintValue, playerValue) {
+  var hint = telegramCanonicalHint_(hintValue);
+  var player = telegramCanonicalHint_(playerValue);
+  if (!hint || !player) return false;
+  if (hint === player) return true;
+  var hintTokens = hint.split(" ").filter(Boolean);
+  var playerTokens = player.split(" ").filter(Boolean);
+  return hintTokens.every(function(token) { return playerTokens.indexOf(token) >= 0; });
+}
+
+function telegramParseSchedule_(text, matches) {
+  var lines = String(text || "").split(/\r?\n/);
+  var weekMatch = String(text || "").match(/SEMANA\s+(\d+)/i);
+  if (!weekMatch) throw new Error("No pude identificar el número de semana.");
+  var week = weekMatch[1];
+  var currentDate = "";
+  var currentDay = "";
+  var currentStart = "";
+  var currentEnd = "";
+  var slots = [];
+
+  lines.forEach(function(rawLine) {
+    var line = rawLine.trim();
+    var dateMatch = line.match(/Solicitud\s+de\s+canchas\s+(s[aá]bado|lunes)\s+(\d{1,2})\s+de\s+([a-záéíóúñ]+)/i);
+    if (dateMatch) {
+      currentDay = adminNormalizeText_(dateMatch[1]) === "sabado" ? "sabado" : "lunes";
+      currentDate = telegramSpanishDate_(dateMatch[2], dateMatch[3], ADMIN_CONFIG.SEASON);
+      currentStart = "";
+      currentEnd = "";
+      return;
+    }
+    var timeMatch = line.match(/(?:⏰\s*)?(\d{1,2}:\d{2})\s*-\s*(\d{1,2}:\d{2})/);
+    if (timeMatch && currentDate) {
+      currentStart = timeMatch[1];
+      currentEnd = timeMatch[2];
+      return;
+    }
+    var courtMatch = line.match(/^\*?\s*Cancha\s+(\d+)\s*:\s*(.*)$/i);
+    if (!courtMatch || !currentDate || !currentStart) return;
+    var assignment = telegramScheduleAssignment_(courtMatch[2], matches);
+    slots.push({
+      day: currentDay,
+      date: currentDate,
+      start: currentStart,
+      end: currentEnd,
+      court: courtMatch[1],
+      type: assignment.type,
+      label: assignment.label,
+      player1: assignment.player1 || "",
+      player2: assignment.player2 || "",
+      matchId: assignment.matchId || "",
+      category: assignment.category || ""
+    });
+  });
+  if (!slots.length) throw new Error("No encontré bloques de cancha en el mensaje.");
+  slots = telegramMergeScheduleSlots_(slots);
+  var counts = slots.reduce(function(result, slot) {
+    result[slot.type] = (result[slot.type] || 0) + 1;
+    return result;
+  }, {});
+  return { kind: "schedule", week: week, slots: slots, counts: counts };
+}
+
+function telegramSpanishDate_(day, monthName, year) {
+  var months = { enero:1, febrero:2, marzo:3, abril:4, mayo:5, junio:6, julio:7, agosto:8, septiembre:9, setiembre:9, octubre:10, noviembre:11, diciembre:12 };
+  var month = months[adminNormalizeText_(monthName)];
+  if (!month) throw new Error("Mes no reconocido: " + monthName);
+  return adminNormalizeDate_(Number(day) + "/" + month + "/" + year);
+}
+
+function telegramScheduleAssignment_(rawValue, matches) {
+  var value = String(rawValue || "").trim();
+  if (!value) return { type: "sin_asignar", label: "Sin asignar" };
+  if (adminNormalizeText_(value) === "libre") return { type: "libre", label: "Libre" };
+
+  var clean = value.replace(/\(\s*e\s*\)/ig, "").trim();
+  var parts = clean.split(/\s+vs\.?\s+|\s*\/\s*|\s+-\s+/i).map(function(part) { return part.trim(); }).filter(Boolean);
+  if (parts.length < 2) return { type: "amistoso", label: value, player1: value };
+  try {
+    var resolved = telegramFindMatch_(parts[0], parts[1], matches, true);
+    return {
+      type: "escalerilla",
+      label: resolved.match.player1 + " vs " + resolved.match.player2,
+      player1: resolved.match.player1,
+      player2: resolved.match.player2,
+      matchId: resolved.match.matchId,
+      category: resolved.match.category
+    };
+  } catch (error) {
+    return { type: "amistoso", label: value, player1: parts[0], player2: parts[1] };
+  }
+}
+
+function telegramMergeScheduleSlots_(slots) {
+  var merged = [];
+  (slots || []).forEach(function(slot) {
+    var previous = null;
+    for (var index = merged.length - 1; index >= 0; index--) {
+      if (merged[index].date === slot.date && merged[index].court === slot.court) {
+        previous = merged[index];
+        break;
+      }
+    }
+    var sameReservation = previous && previous.date === slot.date && previous.court === slot.court &&
+      previous.end === slot.start && previous.type === slot.type &&
+      telegramNormalizeHint_(previous.label) === telegramNormalizeHint_(slot.label) &&
+      slot.type !== "libre" && slot.type !== "sin_asignar";
+    if (sameReservation) previous.end = slot.end;
+    else merged.push(Object.assign({}, slot));
+  });
+  return merged;
+}
+
+function telegramSendCurrentSchedule_(chatId) {
+  var raw = PropertiesService.getScriptProperties().getProperty(ADMIN_CONFIG.TELEGRAM_LIVE_SCHEDULE_PROPERTY);
+  if (!raw) return telegramSendMessage_(chatId, "Todavía no hay una programación semanal guardada.");
+  var schedule = JSON.parse(raw);
+  var lines = ["Programación vigente · Semana " + schedule.week];
+  (schedule.slots || []).filter(function(slot) { return slot.type !== "sin_asignar"; }).forEach(function(slot) {
+    lines.push(slot.date + " · " + slot.start + "-" + slot.end + " · Cancha " + slot.court + " · " + slot.label);
+  });
+  return telegramSendMessage_(chatId, lines.join("\n"));
+}
+
+function telegramWeeklyScheduleApiResponse_() {
+  var raw = PropertiesService.getScriptProperties().getProperty(ADMIN_CONFIG.TELEGRAM_LIVE_SCHEDULE_PROPERTY);
+  var schedule = raw ? JSON.parse(raw) : { week: "", updatedAt: "", slots: [] };
+  var payload = telegramPublicSchedule_(schedule, new Date());
+  return ContentService.createTextOutput(JSON.stringify(payload)).setMimeType(ContentService.MimeType.JSON);
+}
+
+function telegramPublicSchedule_(schedule, now) {
+  var cards = [];
+  var groups = {};
+  (schedule.slots || []).forEach(function(slot) {
+    if (!groups[slot.date]) groups[slot.date] = [];
+    groups[slot.date].push(slot);
+  });
+  Object.keys(groups).forEach(function(dateText) {
+    var date = telegramDateObject_(dateText);
+    if (!date) return;
+    var day = date.getDay();
+    var start;
+    var end = new Date(date.getFullYear(), date.getMonth(), date.getDate(), 23, 59, 59);
+    var title;
+    if (day === 6) {
+      start = new Date(date.getFullYear(), date.getMonth(), date.getDate() - 3, 12, 0, 0);
+      title = "Programación de este sábado";
+    } else if (day === 1) {
+      start = new Date(date.getFullYear(), date.getMonth(), date.getDate(), 0, 0, 0);
+      title = "Programación de hoy";
+    } else return;
+    if (now < start || now > end) return;
+    cards.push({
+      title: title,
+      date: dateText,
+      slots: groups[dateText].filter(function(slot) { return slot.type !== "sin_asignar"; })
+    });
+  });
+  return {
+    ok: true,
+    active: cards.length > 0,
+    week: schedule.week || "",
+    updatedAt: schedule.updatedAt || "",
+    cards: cards
+  };
+}
+
+function telegramDateObject_(value) {
+  var match = String(value || "").match(/^(\d{1,2})[\/-](\d{1,2})[\/-](\d{4})$/);
+  if (!match) return null;
+  var date = new Date(Number(match[3]), Number(match[2]) - 1, Number(match[1]), 12, 0, 0);
+  return date.getFullYear() === Number(match[3]) && date.getMonth() === Number(match[2]) - 1 && date.getDate() === Number(match[1])
+    ? date
+    : null;
+}

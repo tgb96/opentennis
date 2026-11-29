@@ -278,6 +278,27 @@
     </section>`;
   }
 
+  function weeklyScheduleCardHtml(payload) {
+    if (!payload || payload.active !== true || !Array.isArray(payload.cards) || !payload.cards.length) return "";
+    return payload.cards.map((card, cardIndex) => `<section class="weekly-schedule-card" aria-labelledby="weeklyScheduleTitle${cardIndex}">
+      <div class="weekly-schedule-heading">
+        <div>
+          <span>Semana ${escapeHtml(payload.week || "—")}</span>
+          <h2 id="weeklyScheduleTitle${cardIndex}">${escapeHtml(card.title || "Programación")}</h2>
+        </div>
+        <strong>${escapeHtml(card.date || "")}</strong>
+      </div>
+      <ul class="weekly-schedule-list">
+        ${(card.slots || []).map(slot => `<li class="weekly-schedule-row weekly-schedule-${escapeHtml(slot.type || "amistoso")}">
+          <span class="weekly-schedule-time">${escapeHtml(slot.start || "—")}</span>
+          <span class="weekly-schedule-court">C${escapeHtml(slot.court || "—")}</span>
+          <span class="weekly-schedule-match">${escapeHtml(slot.label || "Sin asignar")}</span>
+          ${slot.category ? `<span class="weekly-schedule-category">${escapeHtml(slot.category)}</span>` : ""}
+        </li>`).join("")}
+      </ul>
+    </section>`).join("");
+  }
+
   function historicalWinner(match) {
     const sets = [match && match.s1, match && match.s2, match && match.stb].filter(set => Array.isArray(set) && set.length >= 2);
     let player1Sets = 0;
@@ -637,13 +658,35 @@
         }));
       const joinedMatches = joinMatches(parseFixture(texts[0]), parseRecords(texts[1]));
       const matches = seasonEvents ? seasonEvents.applyToPersonalMatches(joinedMatches) : joinedMatches;
-      const renderRoundResults = () => {
-        if (roundResultsContainer) roundResultsContainer.innerHTML = roundResultsCardHtml(matches, new Date());
+      let weeklySchedule = null;
+      const loadWeeklySchedule = async () => {
+        if (!config.WEEKLY_SCHEDULE_URL) return null;
+        try {
+          const separator = config.WEEKLY_SCHEDULE_URL.includes("?") ? "&" : "?";
+          const response = await fetch(`${config.WEEKLY_SCHEDULE_URL}${separator}t=${Date.now()}`, { cache: "no-store" });
+          return response.ok ? response.json() : null;
+        } catch (error) {
+          return null;
+        }
       };
-      renderRoundResults();
-      window.setInterval(renderRoundResults, 60000);
+      const renderLiveCards = () => {
+        if (roundResultsContainer) {
+          roundResultsContainer.innerHTML = weeklyScheduleCardHtml(weeklySchedule) + roundResultsCardHtml(matches, new Date());
+        }
+      };
+      weeklySchedule = await loadWeeklySchedule();
+      renderLiveCards();
+      window.setInterval(async () => {
+        weeklySchedule = await loadWeeklySchedule();
+        renderLiveCards();
+      }, 60000);
       document.addEventListener("visibilitychange", () => {
-        if (!document.hidden) renderRoundResults();
+        if (!document.hidden) {
+          loadWeeklySchedule().then(payload => {
+            weeklySchedule = payload;
+            renderLiveCards();
+          });
+        }
       });
       const parsedRankings = parseRankings(texts[2]);
       const rankings = seasonEvents ? seasonEvents.applyToRankings(parsedRankings) : parsedRankings;
@@ -838,5 +881,5 @@
   }
 
   if (typeof window !== "undefined") window.addEventListener("DOMContentLoaded", boot);
-  return { parseCsv, parseFixture, parseRecords, parseRankings, parseHistoricalResults, joinMatches, playerSummary, playerZone, headToHeadSummary, headToHeadHtml, headToHeadExplorerHtml, allKnownPlayers, shortPlayerName, personalGivenName, turnTimeLabel, playerNameKey, isPersonalPlayerSelectable, adminAccessHtml, markerUrl, pageUrl, roundResultsWindow, roundResults, roundResultsCardHtml, STORAGE_KEY };
+  return { parseCsv, parseFixture, parseRecords, parseRankings, parseHistoricalResults, joinMatches, playerSummary, playerZone, headToHeadSummary, headToHeadHtml, headToHeadExplorerHtml, allKnownPlayers, shortPlayerName, personalGivenName, turnTimeLabel, playerNameKey, isPersonalPlayerSelectable, adminAccessHtml, markerUrl, pageUrl, roundResultsWindow, roundResults, roundResultsCardHtml, weeklyScheduleCardHtml, STORAGE_KEY };
 });

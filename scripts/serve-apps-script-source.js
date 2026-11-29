@@ -4,7 +4,7 @@ const path = require("node:path");
 
 const sourceDirectory = path.join(__dirname, "..", "admin", "apps-script");
 const bundles = {
-  "/Codigo.gs": ["Config.gs", "ResultEngine.gs", "Season2027.gs", "Code.gs"],
+  "/Codigo.gs": ["Config.gs", "ResultEngine.gs", "Season2027.gs", "Code.gs", "TelegramBot.gs"],
   "/Index.html": ["Index.html"],
   "/Styles.html": ["Styles.html"],
   "/Client.html": ["Client.html"],

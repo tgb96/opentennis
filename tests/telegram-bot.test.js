@@ -1,0 +1,113 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const vm = require("node:vm");
+
+function createContext() {
+  const context = vm.createContext({ Date, Object, String, Number, Math, RegExp, Error, JSON });
+  const directory = path.join(__dirname, "..", "admin", "apps-script");
+  for (const fileName of ["Config.gs", "ResultEngine.gs", "TelegramBot.gs"]) {
+    vm.runInContext(fs.readFileSync(path.join(directory, fileName), "utf8"), context, { filename: fileName });
+  }
+  return context;
+}
+
+const matches = [
+  { matchId: "d-cata-cami", week: "16", category: "D", player1: "Kamila Riquelme", player2: "Catalina Valladares", status: "programado", scheduleType: "oficial" },
+  { matchId: "b-genaro-cristhian", week: "16", category: "B", player1: "Cristhian Linares", player2: "Genaro Espinoza", status: "programado", scheduleType: "oficial" },
+  { matchId: "b-javier-diego", week: "16", category: "B", player1: "Diego Cervantes", player2: "Javier González", status: "programado", scheduleType: "oficial" },
+  { matchId: "b-daniel-gonzalo", week: "16", category: "B", player1: "Gonzalo Barros", player2: "Daniel Vega", status: "programado", scheduleType: "oficial" },
+  { matchId: "d-loreto-mj", week: "16", category: "D", player1: "María José Valladares", player2: "Loreto Pezoa", status: "programado", scheduleType: "oficial" },
+  { matchId: "a-tomas-diego", week: "2", category: "A", player1: "Tomás Gómez", player2: "Diego Fossa", status: "por_coordinar", scheduleType: "oficial" },
+  { matchId: "b-oscar-hernan", week: "16", category: "B", player1: "Hernán Bravo", player2: "Oscar Morales", status: "programado", scheduleType: "oficial" }
+];
+
+test("interpreta los marcadores reenviados y conserva el super tie-break", () => {
+  const context = createContext();
+  const cata = context.telegramParseResult_("Cata  4  1\nCami  6  6", matches, "28/11/2026");
+  assert.equal(cata.matchId, "d-cata-cami");
+  assert.equal(cata.summary, "Kamila Riquelme venció a Catalina Valladares 6-4, 6-1");
+  assert.equal(cata.payload.set1Player1, 6);
+  assert.equal(cata.payload.set2Player2, 1);
+
+  const genaro = context.telegramParseResult_("Genaro 6 5 10\nCristhian 2 7 5", matches, "28/11/2026");
+  assert.equal(genaro.summary, "Genaro Espinoza venció a Cristhian Linares 6-2, 5-7, 10-5");
+  assert.equal(genaro.payload.stbPlayer2, 10);
+});
+
+test("aplica la convención del club: quien pasa el W/O es el ganador", () => {
+  const context = createContext();
+  const pending = context.telegramParseResult_("Javier González pasa WO a Diego Cervantes", matches, "28/11/2026");
+  assert.equal(pending.payload.status, "wo_j1");
+  assert.equal(pending.summary, "Javier González ganó a Diego Cervantes por W/O 6-0, 6-0");
+});
+
+test("reconoce alias con tildes, abreviaciones y nombres compuestos", () => {
+  const context = createContext();
+  const loreto = context.telegramParseResult_("Loreto 6 6\nM° José 1 1", matches, "28/11/2026");
+  assert.equal(loreto.matchId, "d-loreto-mj");
+  assert.equal(loreto.summary, "Loreto Pezoa venció a María José Valladares 6-1, 6-1");
+});
+
+test("separa escalerilla, amistosos, espacios libres y reservas incompletas", () => {
+  const context = createContext();
+  const text = `SEMANA 16
+
+Solicitud de canchas sábado 28 de noviembre
+Horario 12:00 a 22:00
+
+⏰ 12:00 - 13:30
+* Cancha 1: Cristhian Linares vs Genaro Espinoza
+* Cancha 2: Catalina Valladares vs Kamila Riquelme
+
+⏰ 15:30 - 17:00
+* Cancha 1: johan - invitado
+* Cancha 2: oscar / herman
+
+⏰ 17:15 - 18:45
+* Cancha 1: Juan- Luis
+* Cancha 2: Libre
+
+⏰ 20:30 - 22:00
+* Cancha 1: Constanza
+* Cancha 2:
+
+Solicitud de canchas lunes 30 de noviembre
+Horario 20:00 a 22:00
+
+⏰ 20:00 - 21:00
+* Cancha 1: paulo vs cesar
+* Cancha 2: Tomás vs Diego (e)
+
+⏰ 21:00 - 22:00
+* Cancha 1: paulo vs cesar
+* Cancha 2: Tomás vs Diego (e)`;
+  const parsed = context.telegramParseSchedule_(text, matches);
+  assert.equal(parsed.week, "16");
+  assert.equal(parsed.counts.escalerilla, 4);
+  assert.equal(parsed.counts.amistoso, 4);
+  assert.equal(parsed.counts.libre, 1);
+  assert.equal(parsed.counts.sin_asignar, 1);
+  const mondayMatch = parsed.slots.find(slot => slot.matchId === "a-tomas-diego");
+  assert.equal(mondayMatch.start, "20:00");
+  assert.equal(mondayMatch.end, "22:00");
+  assert.equal(mondayMatch.type, "escalerilla");
+});
+
+test("publica el sábado desde el miércoles al mediodía y el lunes solo ese día", () => {
+  const context = createContext();
+  const schedule = {
+    week: "16",
+    updatedAt: "2026-11-29T10:00:00.000Z",
+    slots: [
+      { date: "28/11/2026", start: "12:00", end: "13:30", court: "1", type: "escalerilla", label: "A vs B" },
+      { date: "30/11/2026", start: "20:00", end: "22:00", court: "2", type: "escalerilla", label: "Tomás Gómez vs Diego Fossa" }
+    ]
+  };
+  assert.equal(context.telegramPublicSchedule_(schedule, new Date(2026, 10, 25, 11, 59)).active, false);
+  assert.equal(context.telegramPublicSchedule_(schedule, new Date(2026, 10, 25, 12, 0)).cards[0].title, "Programación de este sábado");
+  assert.equal(context.telegramPublicSchedule_(schedule, new Date(2026, 10, 29, 12, 0)).active, false);
+  assert.equal(context.telegramPublicSchedule_(schedule, new Date(2026, 10, 30, 12, 0)).cards[0].title, "Programación de hoy");
+  assert.equal(context.telegramPublicSchedule_(schedule, new Date(2026, 11, 1, 0, 0)).active, false);
+});

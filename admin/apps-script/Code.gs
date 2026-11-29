@@ -1,5 +1,8 @@
 function doGet(request) {
   if (request && request.parameter && request.parameter.api === "competitions") return admin2027ApiResponse_();
+  if (request && request.parameter && request.parameter.api === "weekly_schedule") {
+    return telegramWeeklyScheduleApiResponse_();
+  }
   adminAssertAuthorized_();
   var template = HtmlService.createTemplateFromFile("Index");
   // La autorización se comprueba antes de servir la pantalla; los datos se cargan después.

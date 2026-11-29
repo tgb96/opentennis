@@ -10,6 +10,8 @@
   const fixtureUrl = `${SHEET_BASE_URL}?gid=0&single=true&output=csv&rev=${DATA_REVISION}`;
   const registroUrl = `${SHEET_BASE_URL}?gid=1046180821&single=true&output=csv&rev=${DATA_REVISION}`;
   const rankingsUrl = `${SHEET_BASE_URL}?gid=1249404240&single=true&output=csv&rev=${DATA_REVISION}`;
+  const weeklyScheduleUrl =
+    "https://script.google.com/macros/s/AKfycbz875lZuExqGiIVers05e4yNSsKEdT7boMsx1gfYG2-kqS21JljVmqISwQEEZd032vXFg/exec?api=weekly_schedule";
 
   root.OPEN_TENNIS_CONFIG = Object.freeze({
     SEASON: "2026",
@@ -17,6 +19,7 @@
     FIXTURE_URL: fixtureUrl,
     REGISTRO_URL: registroUrl,
     RANKINGS_URL: rankingsUrl,
+    WEEKLY_SCHEDULE_URL: weeklyScheduleUrl,
     DATA: Object.freeze({
       fixtureUrl,
       registroUrl,

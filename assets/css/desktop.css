@@ -45,6 +45,7 @@
   body.index-page .round-results-slot { grid-column:1 !important; grid-row:1 / span 2 !important; min-width:0 !important; height:100% !important; }
   body.index-page .round-results-slot:empty { display:none !important; }
   body.index-page .round-results-card { height:100% !important; margin:0 !important; }
+  body.index-page .weekly-schedule-card { margin:0 0 12px !important; }
   body.index-page .personal-heading { grid-column:2 !important; grid-row:1 !important; justify-content:flex-end !important; margin:0 !important; }
   body.index-page #myOpenTennisContent { display:contents !important; }
   body.index-page #myOpenTennisContent > .season-card { grid-column:2 !important; grid-row:2 !important; margin:0 !important; }
