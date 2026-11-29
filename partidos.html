@@ -22,7 +22,7 @@
   <script src="assets/js/data-model.js?v=3"></script>
   <script src="assets/js/season-events.js?v=5"></script>
   <script src="assets/js/season-platform.js?v=2"></script>
-  <script defer src="assets/js/app.js?v=36"></script>
+  <script defer src="assets/js/app.js?v=37"></script>
 </head>
 <body class="partidos-page v5-page">
   <div class="layout app-shell">
@@ -974,19 +974,34 @@ function agruparProgramacionPorJornada(filas, mapaSemanas) {
   const grupos = new Map();
 
   filas.forEach((fila, indice) => {
+    const semana = String(fila.semana || "").trim();
+    const tipoProgramacion = String(fila.tipoProgramacion || "oficial").trim().toLowerCase();
+    const esFechaExtra = tipoProgramacion === "recuperacion";
     const fecha = parseFechaProgramacionSantiago(fila.fechaSemana);
-    const clave = fecha === null
-      ? `semana:${String(fila.semana || "").trim()}`
-      : `fecha:${fecha}`;
+    const clave = esFechaExtra
+      ? `extra:${String(fila.fechaSemana || fila.matchId || indice).trim()}`
+      : `semana:${semana}`;
 
     if (!grupos.has(clave)) {
-      grupos.set(clave, { fecha, indice, filas: [] });
+      const numeroSemana = Number((semana.match(/\d+/) || [])[0]);
+      grupos.set(clave, {
+        semana,
+        numeroSemana: Number.isFinite(numeroSemana) ? numeroSemana : Number.MAX_SAFE_INTEGER,
+        esFechaExtra,
+        fecha,
+        indice,
+        filas: []
+      });
     }
     grupos.get(clave).filas.push(fila);
   });
 
   return Array.from(grupos.values())
     .sort((a, b) => {
+      if (a.esFechaExtra !== b.esFechaExtra) return a.esFechaExtra ? 1 : -1;
+      if (!a.esFechaExtra && a.numeroSemana !== b.numeroSemana) {
+        return a.numeroSemana - b.numeroSemana;
+      }
       if (a.fecha === null && b.fecha !== null) return 1;
       if (a.fecha !== null && b.fecha === null) return -1;
       if (a.fecha !== b.fecha) return a.fecha - b.fecha;
@@ -1001,7 +1016,9 @@ function agruparProgramacionPorJornada(filas, mapaSemanas) {
       return {
         ...grupo,
         canchas,
-        etiqueta: etiquetaJornadaProgramacion(grupo.filas, mapaSemanas),
+        etiqueta: grupo.esFechaExtra
+          ? etiquetaJornadaProgramacion(grupo.filas, mapaSemanas)
+          : etiquetaSemana(grupo.semana, mapaSemanas),
         esSemanaProxima: grupo.filas.some(fila => fila._esSemanaProxima),
         esEsteSabado: grupo.filas.some(fila => fila._esEsteSabado)
       };

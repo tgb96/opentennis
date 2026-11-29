@@ -42,7 +42,7 @@ test("la navegación interna reemplaza la entrada base de la PWA", () => {
 test("todas las páginas públicas muestran el actualizador general", () => {
   publicPages.forEach(file => {
     const html = fs.readFileSync(path.join(__dirname, "..", file), "utf8");
-    assert.match(html, /assets\/js\/app\.js\?v=36/, file);
+    assert.match(html, /assets\/js\/app\.js\?v=37/, file);
   });
   assert.match(appSource, /id = 'appGlobalRefresh'/);
   assert.match(appSource, /Actualizar toda la aplicación/);
@@ -168,6 +168,15 @@ test("usa la programación vigente para mostrar fechas y determinar pendientes",
   assert.match(matchesSource, /<th>Programación vigente<\/th>/);
   assert.doesNotMatch(matchesSource, /<th>Programación original<\/th>/);
   assert.match(matchesSource, /vista === "pending" && !esPartidoPendienteVigente\(fila\)/);
+});
+
+test("la programación completa conserva Semana 1 a 16 y deja la fecha extra al final", () => {
+  assert.match(matchesSource, /const esFechaExtra = tipoProgramacion === "recuperacion"/);
+  assert.match(matchesSource, /: `semana:\$\{semana\}`/);
+  assert.match(matchesSource, /if \(a\.esFechaExtra !== b\.esFechaExtra\) return a\.esFechaExtra \? 1 : -1/);
+  assert.match(matchesSource, /return a\.numeroSemana - b\.numeroSemana/);
+  assert.match(matchesSource, /\? etiquetaJornadaProgramacion\(grupo\.filas, mapaSemanas\)/);
+  assert.match(matchesSource, /: etiquetaSemana\(grupo\.semana, mapaSemanas\)/);
 });
 
 test("el historial del próximo rival conserva contraste dentro de la tarjeta verde", () => {
