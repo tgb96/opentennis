@@ -22,7 +22,7 @@
   <script src="assets/js/data-model.js?v=3"></script>
   <script src="assets/js/season-events.js?v=5"></script>
   <script src="assets/js/season-platform.js?v=2"></script>
-  <script defer src="assets/js/app.js?v=35"></script>
+  <script defer src="assets/js/app.js?v=36"></script>
 </head>
 <body class="partidos-page v5-page">
   <div class="layout app-shell">
@@ -1165,14 +1165,14 @@ function esPendienteFixture(fila) {
   );
 }
 
-function fechaOriginalPartidoYaPaso(fila) {
+function fechaProgramacionVigenteYaPaso(fila) {
   if (!fila) return false;
-  const fechaOriginal = parseFechaProgramacionSantiago(fila.fechaOficial || fila.fechaSemana);
-  return fechaOriginal !== null && fechaOriginal < inicioDiaActualSantiago();
+  const fechaVigente = parseFechaProgramacionSantiago(fila.fechaSemana || fila.fechaOficial);
+  return fechaVigente !== null && fechaVigente < inicioDiaActualSantiago();
 }
 
 function esPartidoPendienteVigente(fila) {
-  if (!fechaOriginalPartidoYaPaso(fila)) return false;
+  if (!fechaProgramacionVigenteYaPaso(fila)) return false;
   return ["por_coordinar", "suspendido"].includes(
     OPEN_TENNIS_DATA.normalizeStatus(estadoFinal(fila))
   );
@@ -1219,14 +1219,14 @@ function estadoFinal(fila) {
   }
 
   if (fila.registro && esRegistroPendiente(fila.registro)) {
-    if (!fechaOriginalPartidoYaPaso(fila)) return "Programado";
+    if (!fechaProgramacionVigenteYaPaso(fila)) return "Programado";
     return OPEN_TENNIS_DATA.statusLabel(
       estadoCanonicoRegistro(fila.registro)
     );
   }
 
   if (esPendienteFixture(fila)) {
-    if (!fechaOriginalPartidoYaPaso(fila)) return "Programado";
+    if (!fechaProgramacionVigenteYaPaso(fila)) return "Programado";
     return OPEN_TENNIS_DATA.statusLabel(
       estadoCanonicoFixture(fila)
     );
@@ -1434,17 +1434,17 @@ function partesTurnoPersonal(turno) {
 
 function programacionPersonalHTML(fila, mapaSemanas) {
   const estado = OPEN_TENNIS_DATA.normalizeStatus(estadoFinal(fila));
-  const semanaOriginal = escapeHTML(construirEtiquetaSemana(
+  const programacionVigente = escapeHTML(construirEtiquetaSemana(
     fila.semana,
-    fila.fechaOficial || fila.fechaSemana,
+    fila.fechaSemana || fila.fechaOficial,
     mapaSemanas
   ));
-  if (estado !== "programado") return `<div class="card-top">${semanaOriginal}</div>`;
+  if (estado !== "programado") return `<div class="card-top">${programacionVigente}</div>`;
 
   const turno = partesTurnoPersonal(fila.turno);
   const detalleTurno = [turno.numero ? `Turno ${escapeHTML(turno.numero)}` : "", turno.horario ? escapeHTML(turno.horario) : ""]
     .filter(Boolean).join(" · ");
-  return `<div class="card-top">${semanaOriginal} · Cancha ${escapeHTML(fila.cancha)}</div>${detalleTurno ? `<div class="card-meta">${detalleTurno}</div>` : ""}`;
+  return `<div class="card-top">${programacionVigente} · Cancha ${escapeHTML(fila.cancha)}</div>${detalleTurno ? `<div class="card-meta">${detalleTurno}</div>` : ""}`;
 }
 
 function estadoPersonalHTML(fila) {
@@ -1454,7 +1454,7 @@ function estadoPersonalHTML(fila) {
 }
 
 function crearEncabezadoPersonal(thead) {
-  thead.innerHTML = `<tr><th>Programación original</th><th>Partido</th><th>Detalle</th></tr>`;
+  thead.innerHTML = `<tr><th>Programación vigente</th><th>Partido</th><th>Detalle</th></tr>`;
 }
 
 function crearFilaPersonalHTML(fila, mapaSemanas, destacarProximo = fila._esSemanaProxima) {

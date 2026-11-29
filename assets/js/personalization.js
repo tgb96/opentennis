@@ -426,8 +426,8 @@
       .sort((a, b) => parseDate(a.date) - parseDate(b.date))[0] || null;
     const pending = mine.filter(match => {
       if (!["por_coordinar", "suspendido"].includes(match.status)) return false;
-      const originalDate = parseDate(match.originalDate || match.date);
-      return Boolean(originalDate && originalDate < today);
+      const scheduledDate = parseDate(match.date || match.originalDate);
+      return Boolean(scheduledDate && scheduledDate < today);
     });
     const recentResults = mine.filter(match => match.status === "jugado" && match.record && parseDate(match.record.date))
       .sort((a, b) => parseDate(b.record.date) - parseDate(a.record.date));
@@ -711,7 +711,7 @@
               ${summary.pending.map(match => `
                 <li>
                   <div><span>vs</span> <strong>${escapeHtml(opponent(match, player))}</strong></div>
-                  <small>Semana ${escapeHtml(match.week || "—")}${match.originalDate || match.date ? ` · Fecha original ${escapeHtml(match.originalDate || match.date)}` : ""}</small>
+                  <small>Semana ${escapeHtml(match.week || "—")}${match.date || match.originalDate ? ` · Programación vigente ${escapeHtml(match.date || match.originalDate)}` : ""}</small>
                 </li>`).join("")}
             </ul>
             <a class="home-card-link" href="${matchesPage}?jugador=${playerParam}&vista=pending">Ver partidos pendientes</a>

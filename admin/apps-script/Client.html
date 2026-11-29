@@ -216,7 +216,7 @@
         : ((match.record && match.record.date) || match.date);
       elements.date.value = dateForInput(suggestedDate || state.dashboard.today);
       elements.scheduleType.value = match.scheduleType || "oficial"; elements.court.value = match.court || ""; elements.turn.value = match.turn || ""; elements.notes.value = visibleNotes(match);
-      setText(elements.originalSchedule, ["Programación oficial", match.originalDate || match.date, match.originalCourt ? "Cancha " + match.originalCourt : "", match.originalTurn || "", match.round || ""].filter(Boolean).join(" · "));
+      setText(elements.originalSchedule, ["Programación vigente", match.date || match.originalDate, match.court ? "Cancha " + match.court : "", match.turn || "", match.round || ""].filter(Boolean).join(" · "));
       updatePlayerLabels(match); var record = match.record || {};
       setScoreValue(elements.set1Player1, record.set1Player1); setScoreValue(elements.set1Player2, record.set1Player2); setScoreValue(elements.set2Player1, record.set2Player1); setScoreValue(elements.set2Player2, record.set2Player2); setScoreValue(elements.stbPlayer1, record.stbPlayer1); setScoreValue(elements.stbPlayer2, record.stbPlayer2);
       updateFormMode(); elements.dialog.showModal();

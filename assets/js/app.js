@@ -120,7 +120,7 @@
 
   const setupGlobalRefresh = () => {
     const DATA_CACHE_PREFIX = 'openTennisDataCacheV2:';
-    const ACTIVE_CACHE_NAME = 'open-tennis-v71-compact-home-matches';
+    const ACTIVE_CACHE_NAME = 'open-tennis-v72-current-schedule';
     const button = document.createElement('button');
     const status = document.createElement('div');
     let refreshing = false;

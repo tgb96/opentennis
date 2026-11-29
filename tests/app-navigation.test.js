@@ -42,7 +42,7 @@ test("la navegación interna reemplaza la entrada base de la PWA", () => {
 test("todas las páginas públicas muestran el actualizador general", () => {
   publicPages.forEach(file => {
     const html = fs.readFileSync(path.join(__dirname, "..", file), "utf8");
-    assert.match(html, /assets\/js\/app\.js\?v=35/, file);
+    assert.match(html, /assets\/js\/app\.js\?v=36/, file);
   });
   assert.match(appSource, /id = 'appGlobalRefresh'/);
   assert.match(appSource, /Actualizar toda la aplicación/);
@@ -144,7 +144,7 @@ test("Tablas abre directamente en la temporada sin encabezados redundantes", () 
 
 test("el calendario personal simplifica cada partido según su estado", () => {
   assert.match(matchesSource, /function programacionPersonalHTML\(fila, mapaSemanas\)/);
-  assert.match(matchesSource, /if \(estado !== "programado"\) return `<div class="card-top">\$\{semanaOriginal\}<\/div>`/);
+  assert.match(matchesSource, /if \(estado !== "programado"\) return `<div class="card-top">\$\{programacionVigente\}<\/div>`/);
   assert.match(matchesSource, /function estadoPersonalHTML\(fila\)/);
   assert.match(matchesSource, /includes\(estado\)\) return ""/);
   assert.match(matchesSource, /crearFilaPersonalHTML\(fila, mapaSemanas/);
@@ -161,10 +161,12 @@ test("Partidos excluye de Mi jugador a quienes se retiraron", () => {
   assert.match(matchesSource, /localStorage\.removeItem\(PERSONAL_PLAYER_KEY\)/);
 });
 
-test("solo llama pendiente a un partido cuando ya pasó su fecha original", () => {
-  assert.match(matchesSource, /function fechaOriginalPartidoYaPaso\(fila\)/);
-  assert.match(matchesSource, /fila\.fechaOficial \|\| fila\.fechaSemana/);
-  assert.match(matchesSource, /fechaOriginal < inicioDiaActualSantiago\(\)/);
+test("usa la programación vigente para mostrar fechas y determinar pendientes", () => {
+  assert.match(matchesSource, /function fechaProgramacionVigenteYaPaso\(fila\)/);
+  assert.match(matchesSource, /fila\.fechaSemana \|\| fila\.fechaOficial/);
+  assert.match(matchesSource, /fechaVigente < inicioDiaActualSantiago\(\)/);
+  assert.match(matchesSource, /<th>Programación vigente<\/th>/);
+  assert.doesNotMatch(matchesSource, /<th>Programación original<\/th>/);
   assert.match(matchesSource, /vista === "pending" && !esPartidoPendienteVigente\(fila\)/);
 });
 
