@@ -22,7 +22,7 @@
   <script src="assets/js/data-model.js?v=3"></script>
   <script src="assets/js/season-events.js?v=5"></script>
   <script src="assets/js/season-platform.js?v=2"></script>
-<script defer src="assets/js/app.js?v=38"></script>
+<script defer src="assets/js/app.js?v=39"></script>
 </head>
 <body class="partidos-page v5-page">
   <div class="layout app-shell">
@@ -1479,7 +1479,7 @@ function estadoPersonalHTML(fila) {
 }
 
 function crearEncabezadoPersonal(thead) {
-  thead.innerHTML = `<tr><th>Programación vigente</th><th>Partido</th><th>Detalle</th></tr>`;
+  thead.innerHTML = `<tr><th>Fecha programada</th><th>Partido</th><th>Detalle</th></tr>`;
 }
 
 function crearFilaPersonalHTML(fila, mapaSemanas, destacarProximo = fila._esSemanaProxima) {

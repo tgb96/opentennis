@@ -1,4 +1,4 @@
-const CACHE_NAME = 'open-tennis-v74-desktop-polish';
+const CACHE_NAME = 'open-tennis-v75-desktop-dashboard';
 
 const CORE_ASSETS = [
   './',

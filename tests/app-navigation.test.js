@@ -42,7 +42,7 @@ test("la navegación interna reemplaza la entrada base de la PWA", () => {
 test("todas las páginas públicas muestran el actualizador general", () => {
   publicPages.forEach(file => {
     const html = fs.readFileSync(path.join(__dirname, "..", file), "utf8");
-    assert.match(html, /assets\/js\/app\.js\?v=38/, file);
+    assert.match(html, /assets\/js\/app\.js\?v=39/, file);
   });
   assert.match(appSource, /id = 'appGlobalRefresh'/);
   assert.match(appSource, /Actualizar toda la aplicación/);
@@ -51,11 +51,11 @@ test("todas las páginas públicas muestran el actualizador general", () => {
 test("la versión de computador usa navegación lateral sin cambiar la navegación móvil", () => {
   assert.match(appSource, /id = 'appDesktopSidebar'/);
   assert.match(appSource, /className = 'desktop-sidebar'/);
-  assert.match(appSource, /assets\/css\/desktop\.css\?v=3/);
+  assert.match(appSource, /assets\/css\/desktop\.css\?v=4/);
   assert.match(desktopCssSource, /@media \(min-width: 1050px\)/);
   assert.match(desktopCssSource, /grid-template-columns:minmax\(0,1fr\) !important/);
-  assert.match(desktopCssSource, /grid-template-columns:72px minmax\(230px,\.8fr\) minmax\(360px,1\.2fr\)/);
-  assert.match(desktopCssSource, /grid-template-columns:160px minmax\(520px,1fr\) 300px/);
+  assert.match(desktopCssSource, /> \.v5-hero-card \{ display:none !important; \}/);
+  assert.match(desktopCssSource, /grid-template-columns:145px minmax\(460px,\.92fr\) minmax\(350px,\.72fr\)/);
   assert.match(desktopCssSource, /#appBottomNav\.app-bottom-nav \{ display:none !important; \}/);
   assert.match(desktopCssSource, /@media \(max-width: 1049px\)/);
 });
@@ -75,6 +75,7 @@ test("Partidos usa semanas desplegables y permite contraer el calendario persona
   assert.match(matchesSource, /openTennisDesktopMatchesPanelV1/);
   assert.match(desktopCssSource, /#accordionSemanas\.mobile-view \{ display:block !important; \}/);
   assert.match(desktopCssSource, /\.semana-box\.activa \.semana-contenido \{ display:grid !important/);
+  assert.match(desktopCssSource, /\.programacion-app \{ max-width:1500px !important; margin:0 auto !important; display:grid !important; grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);
 });
 
 test("la actualización general conserva preferencias y renueva solo las copias de la app", () => {
@@ -175,7 +176,7 @@ test("usa la programación vigente para mostrar fechas y determinar pendientes",
   assert.match(matchesSource, /function fechaProgramacionVigenteYaPaso\(fila\)/);
   assert.match(matchesSource, /fila\.fechaSemana \|\| fila\.fechaOficial/);
   assert.match(matchesSource, /fechaVigente < inicioDiaActualSantiago\(\)/);
-  assert.match(matchesSource, /<th>Programación vigente<\/th>/);
+  assert.match(matchesSource, /<th>Fecha programada<\/th>/);
   assert.doesNotMatch(matchesSource, /<th>Programación original<\/th>/);
   assert.match(matchesSource, /vista === "pending" && !esPartidoPendienteVigente\(fila\)/);
 });

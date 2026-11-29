@@ -711,7 +711,7 @@
               ${summary.pending.map(match => `
                 <li>
                   <div><span>vs</span> <strong>${escapeHtml(opponent(match, player))}</strong></div>
-                  <small>Semana ${escapeHtml(match.week || "—")}${match.date || match.originalDate ? ` · Programación vigente ${escapeHtml(match.date || match.originalDate)}` : ""}</small>
+                  <small>Semana ${escapeHtml(match.week || "—")}${match.date || match.originalDate ? ` · ${escapeHtml(match.date || match.originalDate)}` : ""}</small>
                 </li>`).join("")}
             </ul>
             <a class="home-card-link" href="${matchesPage}?jugador=${playerParam}&vista=pending">Ver partidos pendientes</a>

@@ -5,7 +5,7 @@ const path = require("node:path");
 const personal = require("../assets/js/personalization.js");
 const personalSource = fs.readFileSync(path.join(__dirname, "..", "assets", "js", "personalization.js"), "utf8");
 
-test("el Inicio ordena verticalmente el resumen, calendario, pendientes, Cara a Cara, reglamento y administrador", () => {
+test("el Inicio mantiene el orden lógico de resumen, calendario, pendientes, Cara a Cara, reglamento y administrador", () => {
   const rendering = personalSource.slice(personalSource.indexOf("content.innerHTML = `", personalSource.indexOf("const headToHeadExplorer")));
   const summaryIndex = rendering.indexOf("${seasonHtml}");
   const nextIndex = rendering.indexOf('<article class="next-match-card">');
@@ -20,6 +20,11 @@ test("el Inicio ordena verticalmente el resumen, calendario, pendientes, Cara a 
   assert.ok(headToHeadIndex < rulesIndex);
   assert.ok(rulesIndex < adminIndex);
   assert.doesNotMatch(rendering, /personal-stats|rankingHtml|category-card/);
+});
+
+test("los pendientes públicos muestran solo semana y fecha", () => {
+  assert.match(personalSource, /<small>Semana \$\{escapeHtml\(match\.week \|\| "—"\)\}\$\{match\.date \|\| match\.originalDate \? ` · \$\{escapeHtml\(match\.date \|\| match\.originalDate\)\}`/);
+  assert.doesNotMatch(personalSource, /Programación vigente/);
 });
 
 test("el resumen personal reúne los cuatro datos pedidos y elimina redundancias", () => {

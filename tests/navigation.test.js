@@ -31,6 +31,12 @@ test("Torneos e interclubes usa la pestaña abreviada Torneos", () => {
   }
 });
 
+test("Torneos elimina los rótulos secundarios de agenda y archivo", () => {
+  const html = fs.readFileSync(path.join(root, "eventos.html"), "utf8");
+  assert.doesNotMatch(html, />Agenda</);
+  assert.doesNotMatch(html, />Archivo del club</);
+});
+
 test("el reglamento sale del menú principal y queda después del Cara a Cara en Inicio", () => {
   for (const file of publicPages) {
     const html = fs.readFileSync(path.join(root, file), "utf8");
