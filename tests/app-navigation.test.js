@@ -42,7 +42,7 @@ test("la navegación interna reemplaza la entrada base de la PWA", () => {
 test("todas las páginas públicas muestran el actualizador general", () => {
   publicPages.forEach(file => {
     const html = fs.readFileSync(path.join(__dirname, "..", file), "utf8");
-    assert.match(html, /assets\/js\/app\.js\?v=37/, file);
+    assert.match(html, /assets\/js\/app\.js\?v=38/, file);
   });
   assert.match(appSource, /id = 'appGlobalRefresh'/);
   assert.match(appSource, /Actualizar toda la aplicación/);
@@ -51,9 +51,10 @@ test("todas las páginas públicas muestran el actualizador general", () => {
 test("la versión de computador usa navegación lateral sin cambiar la navegación móvil", () => {
   assert.match(appSource, /id = 'appDesktopSidebar'/);
   assert.match(appSource, /className = 'desktop-sidebar'/);
-  assert.match(appSource, /assets\/css\/desktop\.css\?v=1/);
+  assert.match(appSource, /assets\/css\/desktop\.css\?v=3/);
   assert.match(desktopCssSource, /@media \(min-width: 1050px\)/);
-  assert.match(desktopCssSource, /grid-template-columns:minmax\(300px,360px\) minmax\(560px,1fr\)/);
+  assert.match(desktopCssSource, /grid-template-columns:minmax\(0,1fr\) !important/);
+  assert.match(desktopCssSource, /grid-template-columns:72px minmax\(230px,\.8fr\) minmax\(360px,1\.2fr\)/);
   assert.match(desktopCssSource, /grid-template-columns:160px minmax\(520px,1fr\) 300px/);
   assert.match(desktopCssSource, /#appBottomNav\.app-bottom-nav \{ display:none !important; \}/);
   assert.match(desktopCssSource, /@media \(max-width: 1049px\)/);
@@ -65,6 +66,15 @@ test("Tablas crea categorías laterales y una ficha fija del jugador en computad
   assert.match(tablesSource, /id="desktopPlayerPanel"/);
   assert.match(tablesSource, /function configurarVistaEscritorio/);
   assert.match(tablesSource, /function mostrarDetalleEscritorio/);
+});
+
+test("Partidos usa semanas desplegables y permite contraer el calendario personal en computador", () => {
+  assert.match(matchesSource, /class="bloque bloque-programacion"/);
+  assert.match(matchesSource, /id="desktopMyMatchesToggle"/);
+  assert.match(matchesSource, /function configurarPanelMisPartidosEscritorio/);
+  assert.match(matchesSource, /openTennisDesktopMatchesPanelV1/);
+  assert.match(desktopCssSource, /#accordionSemanas\.mobile-view \{ display:block !important; \}/);
+  assert.match(desktopCssSource, /\.semana-box\.activa \.semana-contenido \{ display:grid !important/);
 });
 
 test("la actualización general conserva preferencias y renueva solo las copias de la app", () => {

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'open-tennis-v73-week-order';
+const CACHE_NAME = 'open-tennis-v74-desktop-polish';
 
 const CORE_ASSETS = [
   './',

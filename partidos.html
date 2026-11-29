@@ -22,7 +22,7 @@
   <script src="assets/js/data-model.js?v=3"></script>
   <script src="assets/js/season-events.js?v=5"></script>
   <script src="assets/js/season-platform.js?v=2"></script>
-  <script defer src="assets/js/app.js?v=37"></script>
+<script defer src="assets/js/app.js?v=38"></script>
 </head>
 <body class="partidos-page v5-page">
   <div class="layout app-shell">
@@ -39,6 +39,7 @@
       <label>
         <select id="publicPlayerSelect" aria-label="Mi jugador"><option value="">Elige tu nombre</option></select>
       </label>
+      <button id="desktopMyMatchesToggle" class="desktop-collapse-toggle" type="button" aria-expanded="true">Contraer</button>
     </div>
     <nav class="public-view-tabs" aria-label="Vistas de partidos">
       <button type="button" data-public-view="mine" aria-current="page">Mi calendario</button>
@@ -79,7 +80,7 @@
     <div id="accordionPendientes" class="mobile-view"></div>
   </section>
 
-  <section class="bloque">
+  <section class="bloque bloque-programacion">
     <h2>Programación por semanas</h2>
 
     <div class="desktop-view">
@@ -299,6 +300,10 @@ td:first-child {
 }
 
 .mobile-view {
+  display: none;
+}
+
+.desktop-collapse-toggle {
   display: none;
 }
 
@@ -605,7 +610,10 @@ const tablaCompletaBody = document.querySelector("#tablaCompleta tbody");
 const accordionSemanas = document.getElementById("accordionSemanas");
 const publicPlayerSelect = document.getElementById("publicPlayerSelect");
 const publicViewTabs = Array.from(document.querySelectorAll("[data-public-view]"));
+const personalResultsBlock = document.getElementById("personalResultsBlock");
+const desktopMyMatchesToggle = document.getElementById("desktopMyMatchesToggle");
 const PERSONAL_PLAYER_KEY = "openTennisPlayerV1";
+const DESKTOP_MATCHES_PANEL_KEY = "openTennisDesktopMatchesPanelV1";
 let publicRows = [];
 let publicWeeks = {};
 let publicView = "mine";
@@ -2017,6 +2025,21 @@ function jugadorPersonalDisponible(player) {
   return !(window.OPEN_TENNIS_EVENTS && typeof window.OPEN_TENNIS_EVENTS.withdrawalForPlayer === "function" && window.OPEN_TENNIS_EVENTS.withdrawalForPlayer(player));
 }
 
+function configurarPanelMisPartidosEscritorio() {
+  if (!personalResultsBlock || !desktopMyMatchesToggle) return;
+  const actualizar = contraido => {
+    personalResultsBlock.classList.toggle("is-desktop-collapsed", contraido);
+    desktopMyMatchesToggle.setAttribute("aria-expanded", contraido ? "false" : "true");
+    desktopMyMatchesToggle.textContent = contraido ? "Mostrar" : "Contraer";
+  };
+  actualizar(localStorage.getItem(DESKTOP_MATCHES_PANEL_KEY) === "closed");
+  desktopMyMatchesToggle.addEventListener("click", () => {
+    const contraido = !personalResultsBlock.classList.contains("is-desktop-collapsed");
+    localStorage.setItem(DESKTOP_MATCHES_PANEL_KEY, contraido ? "closed" : "open");
+    actualizar(contraido);
+  });
+}
+
 function configurarExperienciaPersonal(filas, mapaSemanas) {
   publicRows = filas;
   publicWeeks = mapaSemanas;
@@ -2167,6 +2190,7 @@ async function iniciar() {
   }
 }
 
+configurarPanelMisPartidosEscritorio();
 window.addEventListener("pageshow", () => actualizarProgramacionSiCambioElDia());
 window.addEventListener("focus", () => actualizarProgramacionSiCambioElDia());
 document.addEventListener("visibilitychange", () => {

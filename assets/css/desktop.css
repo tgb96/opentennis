@@ -34,31 +34,66 @@
   body .app-global-refresh span { position:absolute !important; width:1px !important; height:1px !important; overflow:hidden !important; clip:rect(0 0 0 0) !important; }
   body .app-refresh-status { top:82px !important; right:clamp(28px,3.2vw,54px) !important; }
 
-  /* Inicio: presentación compacta a la izquierda y panel personal a la derecha. */
-  body.index-page .v6-home-main,body.index-page .v5-home-main { width:100% !important; max-width:none !important; min-height:100vh !important; margin:0 !important; padding:30px clamp(28px,3.2vw,54px) 56px !important; display:grid !important; grid-template-columns:minmax(300px,360px) minmax(560px,1fr) !important; grid-template-rows:auto auto 1fr !important; align-items:start !important; gap:22px 26px !important; overflow:visible !important; }
-  body.index-page .desktop-page-header { grid-column:1/-1 !important; grid-row:1 !important; }
-  body.index-page .v5-hero-card { grid-column:1 !important; grid-row:2 / span 2 !important; position:sticky !important; top:28px !important; min-height:0 !important; padding:30px !important; border-radius:22px !important; }
-  body.index-page .v5-hero-logo-wrap { width:86px !important; height:86px !important; margin-bottom:18px !important; }
-  body.index-page .v5-hero-card h1 { font-size:clamp(44px,4vw,60px) !important; }
-  body.index-page .v5-hero-text { font-size:15px !important; }
-  body.index-page .my-open-tennis { grid-column:2 !important; grid-row:2 !important; width:100% !important; max-width:none !important; margin:0 !important; padding:24px !important; border-radius:22px !important; }
-  body.index-page .v5-install-card { grid-column:2 !important; grid-row:3 !important; }
+  /* Inicio: cabecera institucional compacta y tablero personal de ancho completo. */
+  body.index-page .v6-home-main,body.index-page .v5-home-main { width:100% !important; max-width:none !important; min-height:100vh !important; margin:0 !important; padding:30px clamp(28px,3.2vw,54px) 56px !important; display:grid !important; grid-template-columns:minmax(0,1fr) !important; grid-template-rows:auto auto auto auto !important; align-items:start !important; gap:18px !important; overflow:visible !important; }
+  body.index-page .desktop-page-header { grid-column:1 !important; grid-row:1 !important; }
+  body.index-page .v6-home-main > .v5-hero-card { grid-column:1 !important; grid-row:2 !important; position:relative !important; top:auto !important; width:100% !important; height:auto !important; min-height:0 !important; display:grid !important; grid-template-columns:72px minmax(230px,.8fr) minmax(360px,1.2fr) !important; grid-template-rows:auto auto !important; align-items:center !important; justify-content:stretch !important; gap:8px 22px !important; padding:22px 26px !important; border-radius:20px !important; }
+  body.index-page .v6-home-main > .v5-hero-card .v5-hero-logo-wrap { grid-column:1 !important; grid-row:1 / 3 !important; width:68px !important; height:68px !important; margin:0 !important; }
+  body.index-page .v6-home-main > .v5-hero-card .v5-eyebrow { grid-column:2 !important; grid-row:1 !important; align-self:end !important; margin:0 0 4px !important; font-size:10px !important; letter-spacing:.14em !important; }
+  body.index-page .v6-home-main > .v5-hero-card h1 { grid-column:2 !important; grid-row:2 !important; align-self:start !important; font-size:clamp(30px,2.4vw,39px) !important; line-height:.96 !important; white-space:normal !important; }
+  body.index-page .v6-home-main > .v5-hero-card .v5-hero-text { grid-column:3 !important; grid-row:1 !important; align-self:end !important; max-width:none !important; margin:0 !important; font-size:14px !important; line-height:1.4 !important; }
+  body.index-page .v6-home-main > .v5-hero-card .v5-hero-actions { grid-column:3 !important; grid-row:2 !important; align-self:start !important; width:100% !important; display:flex !important; flex-wrap:wrap !important; gap:8px !important; margin:9px 0 0 !important; }
+  body.index-page .v5-btn { flex:0 1 auto !important; width:auto !important; min-height:40px !important; padding:9px 14px !important; border-radius:11px !important; font-size:12px !important; box-shadow:none !important; }
+  body.index-page .my-open-tennis { grid-column:1 !important; grid-row:3 !important; width:100% !important; max-width:none !important; margin:0 !important; padding:24px !important; border-radius:22px !important; }
+  body.index-page .v5-install-card { grid-column:1 !important; grid-row:4 !important; }
   body.index-page .home-brand { display:none !important; }
   body.index-page .season-metrics { grid-template-columns:repeat(4,minmax(0,1fr)) !important; }
-  body.index-page .home-personal-grid.home-personal-flow { grid-template-columns:repeat(2,minmax(0,1fr)) !important; }
-  body.index-page .head-to-head-card,body.index-page .home-rules-in-profile,body.index-page .home-admin-card { grid-column:1/-1; }
+  body.index-page #myOpenTennisContent { display:grid !important; grid-template-columns:minmax(0,1.25fr) minmax(300px,.75fr) !important; gap:14px !important; align-items:stretch !important; }
+  body.index-page #myOpenTennisContent > .season-card,body.index-page #myOpenTennisContent > .club-event-card { grid-column:1/-1 !important; }
+  body.index-page #myOpenTennisContent > .season-card { margin-bottom:0 !important; }
+  body.index-page #myOpenTennisContent > .next-match-card { grid-column:1 !important; height:100% !important; }
+  body.index-page .home-personal-grid.home-personal-flow { display:contents !important; }
+  body.index-page .pending-card { grid-column:2 !important; height:100% !important; }
+  body.index-page .head-to-head-card,body.index-page .home-withdrawal-card,body.index-page .home-rules-in-profile,body.index-page .home-admin-card { grid-column:1/-1 !important; }
+  body.index-page .app-global-refresh { position:absolute !important; }
 
   /* Partidos: controles horizontales y superficies de trabajo anchas. */
   .partidos-page .app-main { padding-top:30px !important; }
   .partidos-page .programacion-app { max-width:1500px !important; margin:0 auto !important; }
-  .partidos-page .match-experience { grid-template-columns:minmax(360px,1fr) auto !important; padding:18px 20px !important; border-radius:18px !important; background:var(--desktop-card) !important; box-shadow:0 14px 34px rgba(82,47,21,.09) !important; }
+  .partidos-page .match-experience { position:relative; grid-template-columns:minmax(360px,1fr) auto !important; padding:20px !important; border:1px solid var(--desktop-line) !important; border-radius:18px !important; background:var(--desktop-card) !important; box-shadow:0 14px 34px rgba(82,47,21,.09) !important; }
   .partidos-page .matches-personal-heading h2 { font-size:23px !important; }
   .partidos-page .matches-personal-heading select { max-width:330px !important; }
   .partidos-page .public-view-tabs { min-width:410px; }
   .partidos-page .personal-match-results { padding-top:14px !important; }
-  .partidos-page .bloque,.partidos-page .championship-section,.partidos-page .bloque-pendientes { border-radius:20px !important; box-shadow:0 12px 30px rgba(82,47,21,.08) !important; }
-  .partidos-page .desktop-view { display:block !important; }
-  .partidos-page .mobile-view { display:none !important; }
+  .partidos-page .championship-divider { margin:18px 0 !important; padding:22px 26px !important; border-radius:18px !important; }
+  .partidos-page .championship-divider h2 { font-size:32px !important; }
+  .partidos-page .bloque,.partidos-page .bloque-pendientes { margin-bottom:18px !important; padding:18px 20px !important; border:1px solid var(--desktop-line) !important; border-radius:18px !important; background:var(--desktop-card) !important; box-shadow:0 12px 30px rgba(82,47,21,.08) !important; content-visibility:visible !important; }
+  .partidos-page .bloque > h2 { margin-bottom:12px !important; color:#173b31 !important; font:700 24px/1.1 Oswald,Inter,sans-serif !important; }
+  .partidos-page .personal-results-block .desktop-view { display:block !important; }
+  .partidos-page .personal-results-block .mobile-view { display:none !important; }
+  .partidos-page .bloque-pendientes > .desktop-view,.partidos-page .bloque-programacion > .desktop-view { display:none !important; }
+  .partidos-page #accordionPendientes.mobile-view,.partidos-page #accordionSemanas.mobile-view { display:block !important; }
+  .partidos-page #accordionSemanas { display:grid !important; gap:9px !important; }
+  .partidos-page .semana-box { margin:0 !important; border:1px solid #d8c8b2 !important; border-radius:14px !important; background:#fff !important; box-shadow:none !important; }
+  .partidos-page .semana-btn { min-height:50px !important; padding:10px 15px !important; border-radius:0 !important; background:#e8f0eb !important; color:#174d3a !important; font:850 14px/1.2 Inter,sans-serif !important; text-align:left !important; }
+  .partidos-page .semana-box:nth-child(even) .semana-btn { background:#f3e7d9 !important; color:#76371f !important; }
+  .partidos-page .semana-box.activa .semana-btn,.partidos-page .semana-box.semana-proxima-box .semana-btn { color:#fff !important; background:linear-gradient(135deg,#176044,#0b4031) !important; }
+  .partidos-page .semana-pill { margin-left:auto !important; }
+  .partidos-page .semana-toggle { display:grid !important; width:28px !important; height:28px !important; place-items:center !important; margin-left:10px !important; border-radius:8px !important; color:inherit !important; background:rgba(255,255,255,.7) !important; }
+  .partidos-page .semana-box.activa .semana-toggle,.partidos-page .semana-proxima-box .semana-toggle { color:#174d3a !important; }
+  .partidos-page .semana-contenido { padding:14px !important; background:#fbfaf6 !important; }
+  .partidos-page .semana-contenido[style*="display: block"],.partidos-page .semana-box.activa .semana-contenido { display:grid !important; grid-template-columns:repeat(2,minmax(0,1fr)) !important; gap:12px !important; }
+  .partidos-page .cancha-card { margin:0 !important; overflow:hidden; border:1px solid #dfd7ca !important; border-radius:13px !important; background:#fff !important; }
+  .partidos-page .cancha-titulo { padding:9px 12px !important; color:#fff !important; background:#174d3a !important; font-size:13px !important; }
+  .partidos-page .partido-linea { margin:0 !important; padding:12px !important; border:0 !important; border-radius:0 !important; box-shadow:none !important; }
+  .partidos-page .partido-linea + .partido-linea { border-top:1px solid #eee5d8 !important; }
+  .partidos-page .partido-turno { font-size:12px !important; }
+  .partidos-page .partido-jugadores { margin:4px 0 8px !important; font-size:15px !important; }
+  .partidos-page .bloque-pendientes .semana-box { border-color:#dfb8aa !important; }
+  .partidos-page .bloque-pendientes .semana-btn { color:#fff !important; background:linear-gradient(135deg,#99402d,#b64e31) !important; }
+  .partidos-page .desktop-collapse-toggle { display:inline-flex !important; align-items:center; justify-content:center; min-height:38px; padding:8px 12px; border:1px solid #c9d3cc; border-radius:10px; color:#174d3a; background:#f5f8f5; font:850 12px/1 Inter,sans-serif; cursor:pointer; }
+  .partidos-page .personal-results-block.is-desktop-collapsed .public-view-tabs,.partidos-page .personal-results-block.is-desktop-collapsed .personal-match-results { display:none !important; }
+  .partidos-page .personal-results-block.is-desktop-collapsed { padding-bottom:20px !important; }
 
   /* Tablas: categorías, clasificación y ficha en tres columnas. */
   .tablas-page .app-main { padding-top:30px !important; }
@@ -119,6 +154,21 @@
   .marcador-page .setup-card { padding:18px 20px !important; border-radius:18px !important; }
   .marcador-page .score-layout { grid-template-columns:minmax(0,1.55fr) minmax(280px,.65fr) !important; gap:18px !important; align-items:start !important; }
   .marcador-page .score-card,.marcador-page .side-card,.marcador-page .status-card,.marcador-page .history-card { border-radius:18px !important; }
+}
+
+@media (min-width:1050px) and (max-width:1279px) {
+  :root { --desktop-sidebar:205px; }
+  body:not(.index-page) .main,body:not(.index-page) .app-main,body:not(.index-page) .app { padding-left:24px !important; padding-right:24px !important; }
+  body.index-page .v6-home-main,body.index-page .v5-home-main { padding-left:24px !important; padding-right:24px !important; }
+  body.index-page .v6-home-main > .v5-hero-card { grid-template-columns:62px minmax(210px,1fr) minmax(280px,1.2fr) !important; padding:20px !important; }
+  body.index-page .v6-home-main > .v5-hero-card .v5-hero-logo-wrap { width:58px !important; height:58px !important; }
+  body.index-page .v6-home-main > .v5-hero-card h1 { font-size:29px !important; }
+  body.index-page .v6-home-main > .v5-hero-card .v5-hero-text { font-size:13px !important; }
+  .desktop-rankings-layout { grid-template-columns:1fr !important; }
+  .desktop-category-nav { position:static !important; grid-template-columns:repeat(4,minmax(0,1fr)) !important; }
+  .desktop-player-panel { position:static !important; }
+  .tablas-page .season-selector { margin:-78px 60px 22px auto !important; }
+  .partidos-page .semana-contenido[style*="display: block"],.partidos-page .semana-box.activa .semana-contenido { grid-template-columns:1fr !important; }
 }
 
 @media (max-width: 1049px) {
