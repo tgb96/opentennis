@@ -406,3 +406,22 @@ test("la tarjeta usa el relato, marcador y categoría del formato aprobado", () 
   assert.match(html, /4-6 · 6-2 · 10-7/);
   assert.doesNotMatch(html, /sábado|domingo|lunes|21\/11\/2026/i);
 });
+
+test("la programación próxima fecha reúne lunes y sábado en una tarjeta", () => {
+  const html = personal.weeklyScheduleCardHtml({
+    active: true,
+    week: "17",
+    cards: [{
+      title: "Programación próxima fecha",
+      days: [
+        { label: "Sábado 5 de diciembre", date: "5/12/2026", slots: [{ start: "12:00", court: "1", label: "Claudio Aedo vs Ángelo Basualto", category: "A", type: "escalerilla" }] },
+        { label: "Lunes 7 de diciembre", date: "7/12/2026", slots: [{ start: "20:00", court: "2", label: "Tomás Gómez vs Diego Fossa", category: "A", type: "escalerilla" }] }
+      ]
+    }]
+  });
+  assert.equal((html.match(/weekly-schedule-card/g) || []).length, 1);
+  assert.match(html, /Programación próxima fecha/);
+  assert.match(html, /Sábado 5 de diciembre/);
+  assert.match(html, /Lunes 7 de diciembre/);
+  assert.match(html, /Tomás Gómez vs Diego Fossa/);
+});

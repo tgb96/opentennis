@@ -286,16 +286,18 @@
           <span>Semana ${escapeHtml(payload.week || "—")}</span>
           <h2 id="weeklyScheduleTitle${cardIndex}">${escapeHtml(card.title || "Programación")}</h2>
         </div>
-        <strong>${escapeHtml(card.date || "")}</strong>
       </div>
-      <ul class="weekly-schedule-list">
-        ${(card.slots || []).map(slot => `<li class="weekly-schedule-row weekly-schedule-${escapeHtml(slot.type || "amistoso")}">
-          <span class="weekly-schedule-time">${escapeHtml(slot.start || "—")}</span>
-          <span class="weekly-schedule-court">C${escapeHtml(slot.court || "—")}</span>
-          <span class="weekly-schedule-match">${escapeHtml(slot.label || "Sin asignar")}</span>
-          ${slot.category ? `<span class="weekly-schedule-category">${escapeHtml(slot.category)}</span>` : ""}
-        </li>`).join("")}
-      </ul>
+      ${(card.days || [{ label: "", date: card.date || "", slots: card.slots || [] }]).map(day => `<div class="weekly-schedule-day">
+        <h3><span>${escapeHtml(day.label || "Programación")}</span><strong>${escapeHtml(day.date || "")}</strong></h3>
+        <ul class="weekly-schedule-list">
+          ${(day.slots || []).map(slot => `<li class="weekly-schedule-row weekly-schedule-${escapeHtml(slot.type || "amistoso")}">
+            <span class="weekly-schedule-time">${escapeHtml(slot.start || "—")}</span>
+            <span class="weekly-schedule-court">C${escapeHtml(slot.court || "—")}</span>
+            <span class="weekly-schedule-match">${escapeHtml(slot.label || "Sin asignar")}</span>
+            ${slot.category ? `<span class="weekly-schedule-category">${escapeHtml(slot.category)}</span>` : ""}
+          </li>`).join("")}
+        </ul>
+      </div>`).join("")}
     </section>`).join("");
   }
 

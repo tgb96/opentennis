@@ -110,12 +110,17 @@ function telegramPollUpdates() {
     var result = JSON.parse(response.getContentText() || "{}");
     if (!result.ok) throw new Error("Telegram no entregó las novedades: " + (result.description || "error desconocido"));
 
+    var updates = result.result || [];
     var processed = 0;
-    (result.result || []).forEach(function(update) {
+    var failed = 0;
+    updates.forEach(function(update) {
       try {
-        telegramHandleUpdate_(update);
+        // getUpdates + offset ya garantiza que cada mensaje se entregue una sola vez.
+        // El filtro del webhook no se debe volver a aplicar en este modo.
+        telegramHandleUpdate_(update, { skipClaim: true });
         processed++;
       } catch (error) {
+        failed++;
         console.error("Telegram polling update " + update.update_id + ": " + (error && error.stack || error));
       } finally {
         var nextOffset = Number(update.update_id) + 1;
@@ -124,7 +129,8 @@ function telegramPollUpdates() {
         }
       }
     });
-    return { ok: true, processed: processed };
+    console.log("Telegram polling: recibidos=" + updates.length + ", procesados=" + processed + ", fallidos=" + failed);
+    return { ok: true, received: updates.length, processed: processed, failed: failed };
   } finally {
     lock.releaseLock();
   }
@@ -164,9 +170,9 @@ function telegramHandleWebhook_(request) {
   return telegramHandleUpdate_(update);
 }
 
-function telegramHandleUpdate_(update) {
+function telegramHandleUpdate_(update, options) {
   var properties = PropertiesService.getScriptProperties();
-  if (!telegramClaimUpdate_(update.update_id)) return;
+  if (!(options && options.skipClaim) && !telegramClaimUpdate_(update.update_id)) return;
   var message = update.message;
   if (!message || !message.from || !message.chat || message.chat.type !== "private") return;
 
@@ -591,40 +597,57 @@ function telegramWeeklyScheduleApiResponse_() {
 }
 
 function telegramPublicSchedule_(schedule, now) {
-  var cards = [];
   var groups = {};
   (schedule.slots || []).forEach(function(slot) {
     if (!groups[slot.date]) groups[slot.date] = [];
     groups[slot.date].push(slot);
   });
-  Object.keys(groups).forEach(function(dateText) {
+
+  var dateGroups = Object.keys(groups).map(function(dateText) {
     var date = telegramDateObject_(dateText);
-    if (!date) return;
+    return date ? { dateText: dateText, date: date, slots: groups[dateText] } : null;
+  }).filter(Boolean).sort(function(first, second) {
+    return first.date.getTime() - second.date.getTime();
+  });
+  var scheduledDates = {};
+  dateGroups.forEach(function(group) {
+    scheduledDates[group.date.getTime()] = true;
+  });
+
+  var days = [];
+  dateGroups.forEach(function(group) {
+    var date = group.date;
     var day = date.getDay();
     var start;
     var end = new Date(date.getFullYear(), date.getMonth(), date.getDate(), 23, 59, 59);
-    var title;
     if (day === 6) {
-      start = new Date(date.getFullYear(), date.getMonth(), date.getDate() - 3, 12, 0, 0);
-      title = "Programación de este sábado";
+      start = new Date(date.getFullYear(), date.getMonth(), date.getDate() - 6, 0, 0, 0);
     } else if (day === 1) {
-      start = new Date(date.getFullYear(), date.getMonth(), date.getDate(), 0, 0, 0);
-      title = "Programación de hoy";
+      var precedingSaturday = new Date(date.getFullYear(), date.getMonth(), date.getDate() - 2, 12, 0, 0);
+      start = scheduledDates[precedingSaturday.getTime()]
+        ? new Date(date.getFullYear(), date.getMonth(), date.getDate() - 8, 0, 0, 0)
+        : new Date(date.getFullYear(), date.getMonth(), date.getDate() - 1, 0, 0, 0);
     } else return;
     if (now < start || now > end) return;
-    cards.push({
-      title: title,
-      date: dateText,
-      slots: groups[dateText].filter(function(slot) { return slot.type !== "sin_asignar"; })
+    days.push({
+      label: telegramPublicDayLabel_(date),
+      date: group.dateText,
+      slots: group.slots.filter(function(slot) { return slot.type !== "sin_asignar"; })
     });
   });
   return {
     ok: true,
-    active: cards.length > 0,
+    active: days.length > 0,
     week: schedule.week || "",
     updatedAt: schedule.updatedAt || "",
-    cards: cards
+    cards: days.length ? [{ title: "Programación próxima fecha", days: days }] : []
   };
+}
+
+function telegramPublicDayLabel_(date) {
+  var days = ["Domingo", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado"];
+  var months = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
+  return days[date.getDay()] + " " + date.getDate() + " de " + months[date.getMonth()];
 }
 
 function telegramDateObject_(value) {

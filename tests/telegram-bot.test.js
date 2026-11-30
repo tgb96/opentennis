@@ -32,6 +32,30 @@ test("ignora reintentos de un mismo mensaje de Telegram", () => {
   assert.equal(context.telegramClaimUpdate_(401), true);
 });
 
+test("el modo automático usa el offset de Telegram sin volver a descartar el mensaje", () => {
+  const sent = [];
+  const context = createContext({
+    PropertiesService: {
+      getScriptProperties: () => ({
+        getProperty: key => key === "TELEGRAM_ADMIN_USER_ID" ? "8824395869" : null
+      })
+    }
+  });
+  context.telegramClaimUpdate_ = () => { throw new Error("no debe aplicar el filtro del webhook"); };
+  context.telegramSendMessage_ = (chatId, text) => sent.push({ chatId, text });
+  context.telegramHandleUpdate_({
+    update_id: 500,
+    message: {
+      from: { id: 8824395869 },
+      chat: { id: 8824395869, type: "private" },
+      text: "/ayuda"
+    }
+  }, { skipClaim: true });
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].chatId, "8824395869");
+  assert.match(sent[0].text, /programacion/);
+});
+
 const matches = [
   { matchId: "d-cata-cami", week: "16", category: "D", player1: "Kamila Riquelme", player2: "Catalina Valladares", status: "programado", scheduleType: "oficial" },
   { matchId: "b-genaro-cristhian", week: "16", category: "B", player1: "Cristhian Linares", player2: "Genaro Espinoza", status: "programado", scheduleType: "oficial" },
@@ -114,7 +138,7 @@ Horario 20:00 a 22:00
   assert.equal(mondayMatch.type, "escalerilla");
 });
 
-test("publica el sábado desde el miércoles al mediodía y el lunes solo ese día", () => {
+test("publica una sola tarjeta desde el domingo y retira cada día al terminar", () => {
   const context = createContext();
   const schedule = {
     week: "16",
@@ -124,9 +148,21 @@ test("publica el sábado desde el miércoles al mediodía y el lunes solo ese d�
       { date: "30/11/2026", start: "20:00", end: "22:00", court: "2", type: "escalerilla", label: "Tomás Gómez vs Diego Fossa" }
     ]
   };
-  assert.equal(context.telegramPublicSchedule_(schedule, new Date(2026, 10, 25, 11, 59)).active, false);
-  assert.equal(context.telegramPublicSchedule_(schedule, new Date(2026, 10, 25, 12, 0)).cards[0].title, "Programación de este sábado");
-  assert.equal(context.telegramPublicSchedule_(schedule, new Date(2026, 10, 29, 12, 0)).active, false);
-  assert.equal(context.telegramPublicSchedule_(schedule, new Date(2026, 10, 30, 12, 0)).cards[0].title, "Programación de hoy");
+  const sundayBefore = context.telegramPublicSchedule_(schedule, new Date(2026, 10, 22, 0, 0));
+  assert.equal(sundayBefore.cards[0].title, "Programación próxima fecha");
+  assert.deepEqual(Array.from(sundayBefore.cards[0].days, day => day.label), ["Sábado 28 de noviembre", "Lunes 30 de noviembre"]);
+
+  const afterSaturday = context.telegramPublicSchedule_(schedule, new Date(2026, 10, 29, 0, 0));
+  assert.deepEqual(Array.from(afterSaturday.cards[0].days, day => day.label), ["Lunes 30 de noviembre"]);
+  assert.equal(context.telegramPublicSchedule_(schedule, new Date(2026, 10, 30, 23, 59)).active, true);
   assert.equal(context.telegramPublicSchedule_(schedule, new Date(2026, 11, 1, 0, 0)).active, false);
+});
+
+test("una programación solo del lunes comienza el domingo anterior", () => {
+  const context = createContext();
+  const schedule = { week: "16", slots: [
+    { date: "30/11/2026", start: "20:00", end: "22:00", court: "2", type: "escalerilla", label: "Tomás Gómez vs Diego Fossa" }
+  ] };
+  assert.equal(context.telegramPublicSchedule_(schedule, new Date(2026, 10, 28, 23, 59)).active, false);
+  assert.equal(context.telegramPublicSchedule_(schedule, new Date(2026, 10, 29, 0, 0)).active, true);
 });
