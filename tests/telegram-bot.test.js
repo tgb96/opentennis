@@ -57,13 +57,13 @@ test("el modo automático usa el offset de Telegram sin volver a descartar el me
 });
 
 const matches = [
-  { matchId: "d-cata-cami", week: "16", category: "D", player1: "Kamila Riquelme", player2: "Catalina Valladares", status: "programado", scheduleType: "oficial" },
-  { matchId: "b-genaro-cristhian", week: "16", category: "B", player1: "Cristhian Linares", player2: "Genaro Espinoza", status: "programado", scheduleType: "oficial" },
-  { matchId: "b-javier-diego", week: "16", category: "B", player1: "Diego Cervantes", player2: "Javier González", status: "programado", scheduleType: "oficial" },
-  { matchId: "b-daniel-gonzalo", week: "16", category: "B", player1: "Gonzalo Barros", player2: "Daniel Vega", status: "programado", scheduleType: "oficial" },
-  { matchId: "d-loreto-mj", week: "16", category: "D", player1: "María José Valladares", player2: "Loreto Pezoa", status: "programado", scheduleType: "oficial" },
-  { matchId: "a-tomas-diego", week: "2", category: "A", player1: "Tomás Gómez", player2: "Diego Fossa", status: "por_coordinar", scheduleType: "oficial" },
-  { matchId: "b-oscar-hernan", week: "16", category: "B", player1: "Hernán Bravo", player2: "Oscar Morales", status: "programado", scheduleType: "oficial" }
+  { matchId: "d-cata-cami", week: "16", date: "28/11/2026", category: "D", player1: "Kamila Riquelme", player2: "Catalina Valladares", status: "programado", scheduleType: "oficial" },
+  { matchId: "b-genaro-cristhian", week: "16", date: "28/11/2026", category: "B", player1: "Cristhian Linares", player2: "Genaro Espinoza", status: "programado", scheduleType: "oficial" },
+  { matchId: "b-javier-diego", week: "16", date: "28/11/2026", category: "B", player1: "Diego Cervantes", player2: "Javier González", status: "programado", scheduleType: "oficial" },
+  { matchId: "b-daniel-gonzalo", week: "16", date: "28/11/2026", category: "B", player1: "Gonzalo Barros", player2: "Daniel Vega", status: "programado", scheduleType: "oficial" },
+  { matchId: "d-loreto-mj", week: "16", date: "28/11/2026", category: "D", player1: "María José Valladares", player2: "Loreto Pezoa", status: "programado", scheduleType: "oficial" },
+  { matchId: "a-tomas-diego", week: "2", date: "30/05/2026", category: "A", player1: "Tomás Gómez", player2: "Diego Fossa", status: "por_coordinar", scheduleType: "oficial" },
+  { matchId: "b-oscar-hernan", week: "16", date: "28/11/2026", category: "B", player1: "Hernán Bravo", player2: "Oscar Morales", status: "programado", scheduleType: "oficial" }
 ];
 
 test("interpreta los marcadores reenviados y conserva el super tie-break", () => {
@@ -136,6 +136,84 @@ Horario 20:00 a 22:00
   assert.equal(mondayMatch.start, "20:00");
   assert.equal(mondayMatch.end, "22:00");
   assert.equal(mondayMatch.type, "escalerilla");
+});
+
+test("acepta solo la programación del lunes aunque no incluya la línea SEMANA", () => {
+  const context = createContext();
+  const text = `Solicitud de canchas lunes 30 de noviembre
+Horario 20:00 a 22:00
+
+⏰ 20:00 - 21:00
+* Cancha 1:paulo vs cesar (e)
+* Cancha 2: Tomás vs Diego (e)
+
+⏰ 21:00 - 22:00
+* Cancha 1:paulo vs cesar (e)
+* Cancha 2:Tomás vs Diego (e)`;
+  const parsed = context.telegramParseSchedule_(text, matches);
+  assert.equal(parsed.week, "16");
+  assert.equal(parsed.partial, true);
+  assert.deepEqual(Array.from(parsed.dates), ["30/11/2026"]);
+  assert.equal(parsed.slots.length, 2);
+  assert.equal(parsed.slots.find(slot => slot.matchId === "a-tomas-diego").end, "22:00");
+  assert.match(context.telegramPendingPreview_(parsed), /Lunes 30 de noviembre/);
+  assert.match(context.telegramPendingPreview_(parsed), /Tomás Gómez vs Diego Fossa/);
+});
+
+test("responde con el motivo cuando un mensaje no se puede interpretar", () => {
+  const sent = [];
+  const context = createContext({
+    PropertiesService: {
+      getScriptProperties: () => ({
+        getProperty: key => key === "TELEGRAM_ADMIN_USER_ID" ? "8824395869" : null
+      })
+    }
+  });
+  context.adminGetDashboard_ = () => ({ matches });
+  context.telegramSendMessage_ = (chatId, text) => sent.push({ chatId, text });
+  context.telegramHandleUpdate_({
+    update_id: 501,
+    message: {
+      from: { id: 8824395869 },
+      chat: { id: 8824395869, type: "private" },
+      text: "Solicitud de canchas lunes 30 de noviembre"
+    }
+  }, { skipClaim: true });
+  assert.equal(sent.length, 1);
+  assert.match(sent[0].text, /No pude interpretar/);
+  assert.match(sent[0].text, /No se guardó nada/);
+});
+
+test("confirmar solo el lunes conserva la programación del sábado", () => {
+  const stored = new Map([["TELEGRAM_LIVE_SCHEDULE", JSON.stringify({
+    week: "16",
+    slots: [{ date: "28/11/2026", start: "12:00", end: "13:30", court: "1", label: "A vs B", type: "escalerilla" }]
+  })]]);
+  const sent = [];
+  const context = createContext({
+    PropertiesService: {
+      getScriptProperties: () => ({
+        getProperty: key => stored.has(key) ? stored.get(key) : null,
+        setProperty: (key, value) => stored.set(key, value),
+        deleteProperty: key => stored.delete(key)
+      })
+    },
+    LockService: {
+      getScriptLock: () => ({ waitLock() {}, releaseLock() {} })
+    }
+  });
+  context.telegramGetPending_ = () => ({
+    kind: "schedule",
+    week: "16",
+    partial: true,
+    dates: ["30/11/2026"],
+    slots: [{ date: "30/11/2026", start: "20:00", end: "22:00", court: "2", label: "Tomás Gómez vs Diego Fossa", type: "escalerilla" }]
+  });
+  context.telegramSendMessage_ = (chatId, text) => sent.push({ chatId, text });
+  context.telegramConfirmPending_("8824395869");
+  const saved = JSON.parse(stored.get("TELEGRAM_LIVE_SCHEDULE"));
+  assert.deepEqual(Array.from(saved.slots, slot => slot.date), ["28/11/2026", "30/11/2026"]);
+  assert.match(sent[0].text, /Programación próxima fecha actualizada/);
 });
 
 test("publica una sola tarjeta desde el domingo y retira cada día al terminar", () => {
