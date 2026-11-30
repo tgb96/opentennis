@@ -292,8 +292,10 @@
         <ul class="weekly-schedule-list">
           ${(day.slots || []).map(slot => `<li class="weekly-schedule-row weekly-schedule-${escapeHtml(slot.type || "amistoso")}">
             <span class="weekly-schedule-time">${escapeHtml(slot.start || "—")}</span>
-            <span class="weekly-schedule-court">C${escapeHtml(slot.court || "—")}</span>
-            <span class="weekly-schedule-match">${escapeHtml(slot.label || "Sin asignar")}</span>
+            <span class="weekly-schedule-match-info">
+              <span class="weekly-schedule-match">${escapeHtml(slot.label || "Sin asignar")}</span>
+              <span class="weekly-schedule-court">Cancha ${escapeHtml(slot.court || "—")}</span>
+            </span>
             ${slot.category ? `<span class="weekly-schedule-category">${escapeHtml(slot.category)}</span>` : ""}
           </li>`).join("")}
         </ul>

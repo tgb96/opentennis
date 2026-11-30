@@ -421,6 +421,9 @@ test("la programación reúne lunes y sábado sin repetir la fecha numérica", (
   });
   assert.equal((html.match(/weekly-schedule-card/g) || []).length, 1);
   assert.match(html, />Programación<\/h2>/);
+  assert.match(html, /Cancha 1/);
+  assert.match(html, /Cancha 2/);
+  assert.doesNotMatch(html, />C1<\/span>/);
   assert.match(html, /Sábado 5 de diciembre/);
   assert.match(html, /Lunes 7 de diciembre/);
   assert.doesNotMatch(html, />5\/12\/2026</);
