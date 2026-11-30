@@ -213,7 +213,7 @@ test("confirmar solo el lunes conserva la programación del sábado", () => {
   context.telegramConfirmPending_("8824395869");
   const saved = JSON.parse(stored.get("TELEGRAM_LIVE_SCHEDULE"));
   assert.deepEqual(Array.from(saved.slots, slot => slot.date), ["28/11/2026", "30/11/2026"]);
-  assert.match(sent[0].text, /Programación próxima fecha actualizada/);
+  assert.match(sent[0].text, /Programación actualizada/);
 });
 
 test("publica una sola tarjeta desde el domingo y retira cada día al terminar", () => {
@@ -227,7 +227,7 @@ test("publica una sola tarjeta desde el domingo y retira cada día al terminar",
     ]
   };
   const sundayBefore = context.telegramPublicSchedule_(schedule, new Date(2026, 10, 22, 0, 0));
-  assert.equal(sundayBefore.cards[0].title, "Programación próxima fecha");
+  assert.equal(sundayBefore.cards[0].title, "Programación");
   assert.deepEqual(Array.from(sundayBefore.cards[0].days, day => day.label), ["Sábado 28 de noviembre", "Lunes 30 de noviembre"]);
 
   const afterSaturday = context.telegramPublicSchedule_(schedule, new Date(2026, 10, 29, 0, 0));

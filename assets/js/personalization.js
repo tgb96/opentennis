@@ -284,11 +284,11 @@
       <div class="weekly-schedule-heading">
         <div>
           <span>Semana ${escapeHtml(payload.week || "—")}</span>
-          <h2 id="weeklyScheduleTitle${cardIndex}">${escapeHtml(card.title || "Programación")}</h2>
+          <h2 id="weeklyScheduleTitle${cardIndex}">Programación</h2>
         </div>
       </div>
       ${(card.days || [{ label: "", date: card.date || "", slots: card.slots || [] }]).map(day => `<div class="weekly-schedule-day">
-        <h3><span>${escapeHtml(day.label || "Programación")}</span><strong>${escapeHtml(day.date || "")}</strong></h3>
+        <h3><span>${escapeHtml(day.label || "Programación")}</span></h3>
         <ul class="weekly-schedule-list">
           ${(day.slots || []).map(slot => `<li class="weekly-schedule-row weekly-schedule-${escapeHtml(slot.type || "amistoso")}">
             <span class="weekly-schedule-time">${escapeHtml(slot.start || "—")}</span>

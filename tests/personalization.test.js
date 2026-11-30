@@ -407,7 +407,7 @@ test("la tarjeta usa el relato, marcador y categoría del formato aprobado", () 
   assert.doesNotMatch(html, /sábado|domingo|lunes|21\/11\/2026/i);
 });
 
-test("la programación próxima fecha reúne lunes y sábado en una tarjeta", () => {
+test("la programación reúne lunes y sábado sin repetir la fecha numérica", () => {
   const html = personal.weeklyScheduleCardHtml({
     active: true,
     week: "17",
@@ -420,8 +420,10 @@ test("la programación próxima fecha reúne lunes y sábado en una tarjeta", ()
     }]
   });
   assert.equal((html.match(/weekly-schedule-card/g) || []).length, 1);
-  assert.match(html, /Programación próxima fecha/);
+  assert.match(html, />Programación<\/h2>/);
   assert.match(html, /Sábado 5 de diciembre/);
   assert.match(html, /Lunes 7 de diciembre/);
+  assert.doesNotMatch(html, />5\/12\/2026</);
+  assert.doesNotMatch(html, />7\/12\/2026</);
   assert.match(html, /Tomás Gómez vs Diego Fossa/);
 });

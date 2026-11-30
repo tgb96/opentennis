@@ -324,7 +324,7 @@ function telegramConfirmPending_(chatId) {
         JSON.stringify(schedule)
       );
       telegramClearPending_(chatId);
-      return telegramSendMessage_(chatId, "✅ Programación próxima fecha actualizada. " + pending.slots.length + " bloques guardados.");
+      return telegramSendMessage_(chatId, "✅ Programación actualizada. " + pending.slots.length + " bloques guardados.");
     }
     throw new Error("La operación pendiente no es reconocida.");
   } catch (error) {
@@ -691,7 +691,7 @@ function telegramPublicSchedule_(schedule, now) {
     active: days.length > 0,
     week: schedule.week || "",
     updatedAt: schedule.updatedAt || "",
-    cards: days.length ? [{ title: "Programación próxima fecha", days: days }] : []
+    cards: days.length ? [{ title: "Programación", days: days }] : []
   };
 }
 
