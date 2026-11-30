@@ -4,14 +4,33 @@ const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
 
-function createContext() {
-  const context = vm.createContext({ Date, Object, String, Number, Math, RegExp, Error, JSON });
+function createContext(extra = {}) {
+  const context = vm.createContext({ Date, Object, String, Number, Math, RegExp, Error, JSON, ...extra });
   const directory = path.join(__dirname, "..", "admin", "apps-script");
   for (const fileName of ["Config.gs", "ResultEngine.gs", "TelegramBot.gs"]) {
     vm.runInContext(fs.readFileSync(path.join(directory, fileName), "utf8"), context, { filename: fileName });
   }
   return context;
 }
+
+test("ignora reintentos de un mismo mensaje de Telegram", () => {
+  const values = new Map();
+  const context = createContext({
+    PropertiesService: {
+      getScriptProperties: () => ({
+        getProperty: key => values.has(key) ? values.get(key) : null,
+        setProperty: (key, value) => values.set(key, value)
+      })
+    },
+    LockService: {
+      getScriptLock: () => ({ waitLock() {}, releaseLock() {} })
+    }
+  });
+  assert.equal(context.telegramClaimUpdate_(400), true);
+  assert.equal(context.telegramClaimUpdate_(400), false);
+  assert.equal(context.telegramClaimUpdate_(399), false);
+  assert.equal(context.telegramClaimUpdate_(401), true);
+});
 
 const matches = [
   { matchId: "d-cata-cami", week: "16", category: "D", player1: "Kamila Riquelme", player2: "Catalina Valladares", status: "programado", scheduleType: "oficial" },

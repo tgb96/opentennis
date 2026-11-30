@@ -71,6 +71,7 @@ function telegramHandleWebhook_(request) {
   if (!expectedSecret || receivedSecret !== expectedSecret) return;
 
   var update = JSON.parse(String(request.postData && request.postData.contents || "{}"));
+  if (!telegramClaimUpdate_(update.update_id)) return;
   var message = update.message;
   if (!message || !message.from || !message.chat || message.chat.type !== "private") return;
 
@@ -109,6 +110,23 @@ function telegramHandleWebhook_(request) {
   }
   telegramSetPending_(chatId, parsed);
   return telegramSendMessage_(chatId, telegramPendingPreview_(parsed));
+}
+
+function telegramClaimUpdate_(updateId) {
+  var numericId = Number(updateId);
+  if (!Number.isFinite(numericId) || numericId < 0) return true;
+
+  var lock = LockService.getScriptLock();
+  lock.waitLock(5000);
+  try {
+    var properties = PropertiesService.getScriptProperties();
+    var previousId = Number(properties.getProperty(ADMIN_CONFIG.TELEGRAM_LAST_UPDATE_ID_PROPERTY) || -1);
+    if (numericId <= previousId) return false;
+    properties.setProperty(ADMIN_CONFIG.TELEGRAM_LAST_UPDATE_ID_PROPERTY, String(numericId));
+    return true;
+  } finally {
+    lock.releaseLock();
+  }
 }
 
 function telegramHelpText_() {
