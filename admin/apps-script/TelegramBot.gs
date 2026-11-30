@@ -64,6 +64,96 @@ function telegramRegisterWebhook_() {
   return { ok: true, webhookConfigured: true, adminConfigured: Boolean(properties.getProperty(ADMIN_CONFIG.TELEGRAM_ADMIN_USER_ID_PROPERTY)) };
 }
 
+function telegramEnablePolling() {
+  adminAssertAuthorized_();
+  var properties = PropertiesService.getScriptProperties();
+  var token = properties.getProperty(ADMIN_CONFIG.TELEGRAM_BOT_TOKEN_PROPERTY);
+  if (!token) throw new Error("El bot no tiene una clave configurada.");
+
+  var response = UrlFetchApp.fetch("https://api.telegram.org/bot" + token + "/deleteWebhook", {
+    method: "post",
+    contentType: "application/json",
+    payload: JSON.stringify({ drop_pending_updates: false }),
+    muteHttpExceptions: true
+  });
+  var result = JSON.parse(response.getContentText() || "{}");
+  if (!result.ok) throw new Error("No se pudo desactivar el webhook: " + (result.description || "error desconocido"));
+
+  ScriptApp.getProjectTriggers().forEach(function(trigger) {
+    if (trigger.getHandlerFunction() === "telegramPollUpdates") ScriptApp.deleteTrigger(trigger);
+  });
+  ScriptApp.newTrigger("telegramPollUpdates").timeBased().everyMinutes(1).create();
+
+  var firstRun = telegramPollUpdates();
+  return {
+    ok: true,
+    mode: "polling",
+    intervalMinutes: 1,
+    processedNow: firstRun && firstRun.processed || 0
+  };
+}
+
+function telegramPollUpdates() {
+  var lock = LockService.getUserLock();
+  if (!lock.tryLock(1000)) return { ok: true, skipped: true, processed: 0 };
+  try {
+    var properties = PropertiesService.getScriptProperties();
+    var token = properties.getProperty(ADMIN_CONFIG.TELEGRAM_BOT_TOKEN_PROPERTY);
+    if (!token) throw new Error("El bot no tiene una clave configurada.");
+
+    var offset = Number(properties.getProperty(ADMIN_CONFIG.TELEGRAM_POLL_OFFSET_PROPERTY) || 0);
+    var url = "https://api.telegram.org/bot" + token + "/getUpdates?timeout=0&limit=100&allowed_updates=" +
+      encodeURIComponent(JSON.stringify(["message"]));
+    if (offset > 0) url += "&offset=" + encodeURIComponent(String(offset));
+
+    var response = UrlFetchApp.fetch(url, { muteHttpExceptions: true });
+    var result = JSON.parse(response.getContentText() || "{}");
+    if (!result.ok) throw new Error("Telegram no entregó las novedades: " + (result.description || "error desconocido"));
+
+    var processed = 0;
+    (result.result || []).forEach(function(update) {
+      try {
+        telegramHandleUpdate_(update);
+        processed++;
+      } catch (error) {
+        console.error("Telegram polling update " + update.update_id + ": " + (error && error.stack || error));
+      } finally {
+        var nextOffset = Number(update.update_id) + 1;
+        if (Number.isFinite(nextOffset)) {
+          properties.setProperty(ADMIN_CONFIG.TELEGRAM_POLL_OFFSET_PROPERTY, String(nextOffset));
+        }
+      }
+    });
+    return { ok: true, processed: processed };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function telegramTransportStatus() {
+  adminAssertAuthorized_();
+  var properties = PropertiesService.getScriptProperties();
+  var token = properties.getProperty(ADMIN_CONFIG.TELEGRAM_BOT_TOKEN_PROPERTY);
+  if (!token) throw new Error("El bot no tiene una clave configurada.");
+  var response = UrlFetchApp.fetch("https://api.telegram.org/bot" + token + "/getWebhookInfo", {
+    muteHttpExceptions: true
+  });
+  var result = JSON.parse(response.getContentText() || "{}");
+  if (!result.ok) throw new Error("No se pudo consultar Telegram: " + (result.description || "error desconocido"));
+  var info = result.result || {};
+  var triggers = ScriptApp.getProjectTriggers().filter(function(trigger) {
+    return trigger.getHandlerFunction() === "telegramPollUpdates";
+  }).length;
+  return {
+    ok: true,
+    webhookActive: Boolean(info.url),
+    pendingUpdates: Number(info.pending_update_count || 0),
+    lastError: String(info.last_error_message || ""),
+    pollingTriggers: triggers,
+    pollOffset: properties.getProperty(ADMIN_CONFIG.TELEGRAM_POLL_OFFSET_PROPERTY) || ""
+  };
+}
+
 function telegramHandleWebhook_(request) {
   var properties = PropertiesService.getScriptProperties();
   var expectedSecret = properties.getProperty(ADMIN_CONFIG.TELEGRAM_WEBHOOK_SECRET_PROPERTY);
@@ -71,6 +161,11 @@ function telegramHandleWebhook_(request) {
   if (!expectedSecret || receivedSecret !== expectedSecret) return;
 
   var update = JSON.parse(String(request.postData && request.postData.contents || "{}"));
+  return telegramHandleUpdate_(update);
+}
+
+function telegramHandleUpdate_(update) {
+  var properties = PropertiesService.getScriptProperties();
   if (!telegramClaimUpdate_(update.update_id)) return;
   var message = update.message;
   if (!message || !message.from || !message.chat || message.chat.type !== "private") return;
