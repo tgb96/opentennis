@@ -63,8 +63,42 @@ const matches = [
   { matchId: "b-daniel-gonzalo", week: "16", date: "28/11/2026", category: "B", player1: "Gonzalo Barros", player2: "Daniel Vega", status: "programado", scheduleType: "oficial" },
   { matchId: "d-loreto-mj", week: "16", date: "28/11/2026", category: "D", player1: "María José Valladares", player2: "Loreto Pezoa", status: "programado", scheduleType: "oficial" },
   { matchId: "a-tomas-diego", week: "2", date: "30/05/2026", category: "A", player1: "Tomás Gómez", player2: "Diego Fossa", status: "por_coordinar", scheduleType: "oficial" },
+  { matchId: "c-paulo-cesar", week: "15", date: "14/11/2026", category: "C", player1: "César Maturana", player2: "Paulo Barrera", status: "por_coordinar", scheduleType: "oficial" },
   { matchId: "b-oscar-hernan", week: "16", date: "28/11/2026", category: "B", player1: "Hernán Bravo", player2: "Oscar Morales", status: "programado", scheduleType: "oficial" }
 ];
+
+test("la ayuda explica todos los comandos y los formatos de resultado", () => {
+  const context = createContext();
+  const help = context.telegramHelpText_();
+  for (const command of ["/programacion", "/suspender_hoy", "/suspender_sabado", "/suspender_fecha", "/confirmar", "/cancelar", "/ayuda"]) {
+    assert.match(help, new RegExp(command.replace("/", "\\/")));
+  }
+  assert.match(help, /Tomás 6 4 10/);
+  assert.match(help, /Javier pasa WO a Diego/);
+  assert.match(help, /programación oficial/i);
+});
+
+test("publica el menú de comandos en Telegram", () => {
+  let request;
+  const context = createContext({
+    PropertiesService: {
+      getScriptProperties: () => ({ getProperty: key => key === "TELEGRAM_BOT_TOKEN" ? "123:token" : null })
+    },
+    UrlFetchApp: {
+      fetch: (url, options) => {
+        request = { url, options };
+        return { getContentText: () => JSON.stringify({ ok: true }) };
+      }
+    }
+  });
+  const result = context.telegramRegisterCommands_();
+  const payload = JSON.parse(request.options.payload);
+  assert.equal(result.commands, 7);
+  assert.match(request.url, /setMyCommands$/);
+  assert.deepEqual(Array.from(payload.commands, item => item.command), [
+    "ayuda", "programacion", "suspender_hoy", "suspender_sabado", "suspender_fecha", "confirmar", "cancelar"
+  ]);
+});
 
 test("interpreta los marcadores reenviados y conserva el super tie-break", () => {
   const context = createContext();
@@ -128,8 +162,8 @@ Horario 20:00 a 22:00
 * Cancha 2: Tomás vs Diego (e)`;
   const parsed = context.telegramParseSchedule_(text, matches);
   assert.equal(parsed.week, "16");
-  assert.equal(parsed.counts.escalerilla, 4);
-  assert.equal(parsed.counts.amistoso, 4);
+  assert.equal(parsed.counts.escalerilla, 5);
+  assert.equal(parsed.counts.amistoso, 3);
   assert.equal(parsed.counts.libre, 1);
   assert.equal(parsed.counts.sin_asignar, 1);
   const mondayMatch = parsed.slots.find(slot => slot.matchId === "a-tomas-diego");
@@ -252,6 +286,77 @@ test("suspender hoy retira solo la agenda operativa y conserva los partidos ofic
   assert.equal(saved.suspensions[0].date, "30/11/2026");
   assert.equal(saved.suspensions[0].reason, "Cambio de focos");
   assert.match(sent[0].text, /programación oficial no fue modificada/i);
+});
+
+test("suspender sábado elige el próximo sábado publicado aunque todavía sea jueves", () => {
+  const stored = new Map([["TELEGRAM_LIVE_SCHEDULE", JSON.stringify({
+    week: "17",
+    slots: [
+      { date: "05/12/2026", start: "12:00", end: "13:30", court: "1", label: "A vs B", type: "escalerilla" },
+      { date: "07/12/2026", start: "20:00", end: "21:00", court: "1", label: "C vs D", type: "escalerilla" }
+    ]
+  })]]);
+  const sent = [];
+  let pending;
+  const context = createContext({
+    PropertiesService: {
+      getScriptProperties: () => ({ getProperty: key => stored.has(key) ? stored.get(key) : null })
+    }
+  });
+  context.adminToday_ = () => "03/12/2026";
+  context.telegramSetPending_ = (chatId, value) => { pending = value; };
+  context.telegramSendMessage_ = (chatId, text) => sent.push(text);
+  context.telegramPrepareSaturdaySuspension_("8824395869", "Cambio de focos");
+  assert.equal(pending.kind, "schedule_cancel");
+  assert.equal(pending.date, "5/12/2026");
+  assert.equal(pending.affectedSlots, 1);
+  assert.match(sent[0], /Sábado 5 de diciembre/i);
+  assert.match(sent[0], /programación oficial/i);
+});
+
+test("suspender fecha permite elegir directamente un día futuro publicado", () => {
+  const stored = new Map([["TELEGRAM_LIVE_SCHEDULE", JSON.stringify({
+    week: "17",
+    slots: [{ date: "07/12/2026", start: "20:00", end: "21:00", court: "1", label: "A vs B", type: "escalerilla" }]
+  })]]);
+  let pending;
+  const context = createContext({
+    PropertiesService: {
+      getScriptProperties: () => ({ getProperty: key => stored.has(key) ? stored.get(key) : null })
+    }
+  });
+  context.telegramSetPending_ = (chatId, value) => { pending = value; };
+  context.telegramSendMessage_ = () => {};
+  context.telegramPrepareScheduleSuspension_("8824395869", "Mantención", "07-12-2026");
+  assert.equal(pending.date, "7/12/2026");
+  assert.equal(pending.reason, "Mantención");
+});
+
+test("confirma dos resultados del día mediante el mismo flujo seguro del bot", () => {
+  const saved = [];
+  const sent = [];
+  let pending;
+  const context = createContext({
+    LockService: {
+      getScriptLock: () => ({ waitLock() {}, releaseLock() {} })
+    }
+  });
+  context.adminGetDashboard_ = () => ({ matches });
+  context.telegramGetPending_ = () => pending;
+  context.telegramClearPending_ = () => {};
+  context.telegramSendMessage_ = (chatId, text) => sent.push(text);
+  context.adminSaveMatch_ = payload => saved.push(payload);
+
+  pending = context.telegramParseResult_("Tomás 4 6 10\nDiego 6 2 7", matches, "30/11/2026");
+  context.telegramConfirmPending_("8824395869");
+  pending = context.telegramParseResult_("Paulo 6 6\nCésar 4 3", matches, "30/11/2026");
+  context.telegramConfirmPending_("8824395869");
+
+  assert.equal(saved.length, 2);
+  assert.deepEqual(Array.from(saved, payload => payload.matchId), ["a-tomas-diego", "c-paulo-cesar"]);
+  assert.deepEqual(Array.from(saved, payload => payload.date), ["30/11/2026", "30/11/2026"]);
+  assert.match(sent[0], /Resultado guardado: Tomás Gómez venció a Diego Fossa/);
+  assert.match(sent[1], /Resultado guardado: Paulo Barrera venció a César Maturana/);
 });
 
 test("una nueva programación del día deja sin efecto su suspensión operativa", () => {

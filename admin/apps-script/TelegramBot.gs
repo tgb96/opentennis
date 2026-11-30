@@ -23,7 +23,36 @@ function telegramConfigureBot(token, adminUserId) {
       Utilities.getUuid().replace(/-/g, "") + Utilities.getUuid().replace(/-/g, "")
     );
   }
+  telegramRegisterCommands_();
   return telegramRegisterWebhook_();
+}
+
+function telegramRegisterCommands() {
+  adminAssertAuthorized_();
+  return telegramRegisterCommands_();
+}
+
+function telegramRegisterCommands_() {
+  var token = PropertiesService.getScriptProperties().getProperty(ADMIN_CONFIG.TELEGRAM_BOT_TOKEN_PROPERTY);
+  if (!token) throw new Error("El bot no tiene una clave configurada.");
+  var commands = [
+    { command: "ayuda", description: "Ver todos los comandos y ejemplos" },
+    { command: "programacion", description: "Revisar la programación operativa vigente" },
+    { command: "suspender_hoy", description: "Suspender solo la programación de hoy" },
+    { command: "suspender_sabado", description: "Suspender el próximo sábado publicado" },
+    { command: "suspender_fecha", description: "Suspender una fecha específica" },
+    { command: "confirmar", description: "Guardar la operación mostrada" },
+    { command: "cancelar", description: "Descartar la operación mostrada" }
+  ];
+  var response = UrlFetchApp.fetch("https://api.telegram.org/bot" + token + "/setMyCommands", {
+    method: "post",
+    contentType: "application/json",
+    payload: JSON.stringify({ commands: commands }),
+    muteHttpExceptions: true
+  });
+  var result = JSON.parse(response.getContentText() || "{}");
+  if (!result.ok) throw new Error("Telegram no pudo actualizar el menú de comandos: " + (result.description || "error desconocido"));
+  return { ok: true, commands: commands.length };
 }
 
 function telegramAuthorizeAdmin(userId) {
@@ -78,6 +107,8 @@ function telegramEnablePolling() {
   });
   var result = JSON.parse(response.getContentText() || "{}");
   if (!result.ok) throw new Error("No se pudo desactivar el webhook: " + (result.description || "error desconocido"));
+
+  telegramRegisterCommands_();
 
   ScriptApp.getProjectTriggers().forEach(function(trigger) {
     if (trigger.getHandlerFunction() === "telegramPollUpdates") ScriptApp.deleteTrigger(trigger);
@@ -204,6 +235,13 @@ function telegramHandleUpdate_(update, options) {
   var suspendToday = text.match(/^\/suspender_hoy(?:@\w+)?(?:\s+(.+))?$/i) ||
     text.match(/^suspender\s+(?:la\s+)?programaci[oó]n\s+de\s+hoy(?:\s+por\s+(.+))?$/i);
   if (suspendToday) return telegramPrepareScheduleSuspension_(chatId, suspendToday[1] || "Uso de canchas suspendido");
+  var suspendSaturday = text.match(/^\/suspender_sabado(?:@\w+)?(?:\s+(.+))?$/i) ||
+    text.match(/^suspender\s+(?:la\s+)?programaci[oó]n\s+(?:del\s+)?s[aá]bado(?:\s+por\s+(.+))?$/i);
+  if (suspendSaturday) return telegramPrepareSaturdaySuspension_(chatId, suspendSaturday[1] || "Uso de canchas suspendido");
+  var suspendDate = text.match(/^\/suspender_fecha(?:@\w+)?\s+(\d{1,2}[\/-]\d{1,2}[\/-]\d{4})(?:\s+(.+))?$/i);
+  if (suspendDate) {
+    return telegramPrepareScheduleSuspension_(chatId, suspendDate[2] || "Uso de canchas suspendido", suspendDate[1]);
+  }
 
   try {
     var dashboard = adminGetDashboard_();
@@ -244,23 +282,64 @@ function telegramHelpText_() {
   return [
     "Open Tennis Huechuraba",
     "",
-    "Envíame un resultado o pega la programación completa, solo la del sábado o solo la del lunes. Primero te mostraré una vista previa y solo guardaré cuando respondas /confirmar.",
+    "Siempre te mostraré una vista previa. Ningún dato se guarda hasta que respondas /confirmar.",
     "",
-    "/confirmar · guardar la vista previa",
-    "/cancelar · descartar",
-    "/programacion · revisar la programación vigente",
-    "/suspender_hoy [motivo] · retirar solo la agenda operativa de hoy",
-    "/ayuda · ver estas instrucciones"
+    "RESULTADOS",
+    "Envía dos líneas, con el nombre y los games de cada jugador:",
+    "Tomás 6 4 10",
+    "Diego 3 6 7",
+    "Para un W/O: Javier pasa WO a Diego",
+    "El resultado se propone con la fecha de hoy y solo para un cruce pendiente.",
+    "",
+    "PROGRAMACIÓN OPERATIVA",
+    "Pega el mensaje completo, solo el sábado o solo el lunes. Esto no cambia la programación oficial de la escalerilla.",
+    "/programacion · revisar la programación operativa vigente",
+    "",
+    "SUSPENSIONES OPERATIVAS",
+    "/suspender_hoy [motivo] · suspender los bloques de hoy",
+    "/suspender_sabado [motivo] · suspender el próximo sábado publicado",
+    "/suspender_fecha DD/MM/AAAA [motivo] · suspender una fecha publicada",
+    "Ejemplo: /suspender_sabado Cambio de focos",
+    "Ejemplo: /suspender_fecha 05/12/2026 Concierto municipal",
+    "Las suspensiones no modifican el fixture oficial, los partidos pendientes ni la fecha real de juego.",
+    "",
+    "CONFIRMAR O DESCARTAR",
+    "/confirmar · guardar la última vista previa",
+    "/cancelar · descartarla sin modificar datos",
+    "/ayuda · volver a ver todas estas instrucciones"
   ].join("\n");
 }
 
-function telegramPrepareScheduleSuspension_(chatId, reason) {
-  var date = adminNormalizeDate_(adminToday_());
+function telegramPrepareSaturdaySuspension_(chatId, reason) {
   var raw = PropertiesService.getScriptProperties().getProperty(ADMIN_CONFIG.TELEGRAM_LIVE_SCHEDULE_PROPERTY);
   var schedule = raw ? JSON.parse(raw) : { week: "", slots: [] };
-  var affected = (schedule.slots || []).filter(function(slot) { return slot.date === date; });
+  var today = telegramDateObject_(adminNormalizeDate_(adminToday_()));
+  var dates = (schedule.slots || []).map(function(slot) { return slot.date; }).filter(function(date, index, all) {
+    return all.indexOf(date) === index;
+  }).map(function(date) {
+    return { text: date, value: telegramDateObject_(date) };
+  }).filter(function(item) {
+    return item.value && item.value.getDay() === 6 && item.value.getTime() >= today.getTime();
+  }).sort(function(first, second) {
+    return first.value.getTime() - second.value.getTime();
+  });
+  if (!dates.length) {
+    return telegramSendMessage_(chatId, "No hay un sábado futuro publicado en la programación operativa.");
+  }
+  return telegramPrepareScheduleSuspension_(chatId, reason, dates[0].text);
+}
+
+function telegramPrepareScheduleSuspension_(chatId, reason, targetDate) {
+  var date = adminNormalizeDate_(targetDate || adminToday_());
+  var raw = PropertiesService.getScriptProperties().getProperty(ADMIN_CONFIG.TELEGRAM_LIVE_SCHEDULE_PROPERTY);
+  var schedule = raw ? JSON.parse(raw) : { week: "", slots: [] };
+  var affected = (schedule.slots || []).filter(function(slot) {
+    try { return adminNormalizeDate_(slot.date) === date; }
+    catch (error) { return false; }
+  });
   if (!affected.length) {
-    return telegramSendMessage_(chatId, "Hoy no hay bloques publicados en la programación semanal.");
+    return telegramSendMessage_(chatId,
+      "No hay bloques publicados para " + telegramPublicDayLabel_(telegramDateObject_(date)) + ".");
   }
   var pending = {
     kind: "schedule_cancel",
@@ -367,10 +446,16 @@ function telegramConfirmPending_(chatId) {
       var cancelProperties = PropertiesService.getScriptProperties();
       var cancelRaw = cancelProperties.getProperty(ADMIN_CONFIG.TELEGRAM_LIVE_SCHEDULE_PROPERTY);
       var cancelSchedule = cancelRaw ? JSON.parse(cancelRaw) : { week: "", slots: [] };
-      var remainingSlots = (cancelSchedule.slots || []).filter(function(slot) { return slot.date !== pending.date; });
+      var remainingSlots = (cancelSchedule.slots || []).filter(function(slot) {
+        try { return adminNormalizeDate_(slot.date) !== pending.date; }
+        catch (error) { return true; }
+      });
       var removedCount = (cancelSchedule.slots || []).length - remainingSlots.length;
-      if (!removedCount) throw new Error("La programación operativa de hoy ya no tiene bloques publicados.");
-      var suspensions = (cancelSchedule.suspensions || []).filter(function(item) { return item.date !== pending.date; });
+      if (!removedCount) throw new Error("Esa fecha ya no tiene bloques publicados en la programación operativa.");
+      var suspensions = (cancelSchedule.suspensions || []).filter(function(item) {
+        try { return adminNormalizeDate_(item.date) !== pending.date; }
+        catch (error) { return true; }
+      });
       suspensions.push({ date: pending.date, reason: pending.reason, suspendedAt: new Date().toISOString() });
       cancelProperties.setProperty(ADMIN_CONFIG.TELEGRAM_LIVE_SCHEDULE_PROPERTY, JSON.stringify({
         week: cancelSchedule.week || "",
