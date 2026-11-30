@@ -201,6 +201,9 @@ function telegramHandleUpdate_(update, options) {
   }
   if (/^\/confirmar(?:@\w+)?$/i.test(text)) return telegramConfirmPending_(chatId);
   if (/^\/programacion(?:@\w+)?$/i.test(text)) return telegramSendCurrentSchedule_(chatId);
+  var suspendToday = text.match(/^\/suspender_hoy(?:@\w+)?(?:\s+(.+))?$/i) ||
+    text.match(/^suspender\s+(?:la\s+)?programaci[oó]n\s+de\s+hoy(?:\s+por\s+(.+))?$/i);
+  if (suspendToday) return telegramPrepareScheduleSuspension_(chatId, suspendToday[1] || "Uso de canchas suspendido");
 
   try {
     var dashboard = adminGetDashboard_();
@@ -246,7 +249,40 @@ function telegramHelpText_() {
     "/confirmar · guardar la vista previa",
     "/cancelar · descartar",
     "/programacion · revisar la programación vigente",
+    "/suspender_hoy [motivo] · retirar solo la agenda operativa de hoy",
     "/ayuda · ver estas instrucciones"
+  ].join("\n");
+}
+
+function telegramPrepareScheduleSuspension_(chatId, reason) {
+  var date = adminNormalizeDate_(adminToday_());
+  var raw = PropertiesService.getScriptProperties().getProperty(ADMIN_CONFIG.TELEGRAM_LIVE_SCHEDULE_PROPERTY);
+  var schedule = raw ? JSON.parse(raw) : { week: "", slots: [] };
+  var affected = (schedule.slots || []).filter(function(slot) { return slot.date === date; });
+  if (!affected.length) {
+    return telegramSendMessage_(chatId, "Hoy no hay bloques publicados en la programación semanal.");
+  }
+  var pending = {
+    kind: "schedule_cancel",
+    date: date,
+    reason: String(reason || "Uso de canchas suspendido").trim(),
+    affectedSlots: affected.length
+  };
+  telegramSetPending_(chatId, pending);
+  return telegramSendMessage_(chatId, telegramScheduleSuspensionPreview_(pending));
+}
+
+function telegramScheduleSuspensionPreview_(pending) {
+  var date = telegramDateObject_(pending.date);
+  return [
+    "Vista previa de suspensión",
+    telegramPublicDayLabel_(date),
+    "Se retirarán " + pending.affectedSlots + " bloques de la programación semanal publicada.",
+    "Motivo: " + pending.reason,
+    "",
+    "Esto no modifica la programación oficial, los partidos pendientes ni la fecha real de juego.",
+    "",
+    "Responde /confirmar para suspenderla o /cancelar para descartar."
   ].join("\n");
 }
 
@@ -317,7 +353,8 @@ function telegramConfirmPending_(chatId) {
       var schedule = {
         week: pending.week || currentSchedule.week || "",
         updatedAt: new Date().toISOString(),
-        slots: preservedSlots.concat(pending.slots)
+        slots: preservedSlots.concat(pending.slots),
+        suspensions: (currentSchedule.suspensions || []).filter(function(item) { return !replacedDates[item.date]; })
       };
       properties.setProperty(
         ADMIN_CONFIG.TELEGRAM_LIVE_SCHEDULE_PROPERTY,
@@ -325,6 +362,26 @@ function telegramConfirmPending_(chatId) {
       );
       telegramClearPending_(chatId);
       return telegramSendMessage_(chatId, "✅ Programación actualizada. " + pending.slots.length + " bloques guardados.");
+    }
+    if (pending.kind === "schedule_cancel") {
+      var cancelProperties = PropertiesService.getScriptProperties();
+      var cancelRaw = cancelProperties.getProperty(ADMIN_CONFIG.TELEGRAM_LIVE_SCHEDULE_PROPERTY);
+      var cancelSchedule = cancelRaw ? JSON.parse(cancelRaw) : { week: "", slots: [] };
+      var remainingSlots = (cancelSchedule.slots || []).filter(function(slot) { return slot.date !== pending.date; });
+      var removedCount = (cancelSchedule.slots || []).length - remainingSlots.length;
+      if (!removedCount) throw new Error("La programación operativa de hoy ya no tiene bloques publicados.");
+      var suspensions = (cancelSchedule.suspensions || []).filter(function(item) { return item.date !== pending.date; });
+      suspensions.push({ date: pending.date, reason: pending.reason, suspendedAt: new Date().toISOString() });
+      cancelProperties.setProperty(ADMIN_CONFIG.TELEGRAM_LIVE_SCHEDULE_PROPERTY, JSON.stringify({
+        week: cancelSchedule.week || "",
+        updatedAt: new Date().toISOString(),
+        slots: remainingSlots,
+        suspensions: suspensions
+      }));
+      telegramClearPending_(chatId);
+      return telegramSendMessage_(chatId,
+        "✅ Programación semanal suspendida para " + telegramPublicDayLabel_(telegramDateObject_(pending.date)) +
+        ". Se retiraron " + removedCount + " bloques. La programación oficial no fue modificada.");
     }
     throw new Error("La operación pendiente no es reconocida.");
   } catch (error) {

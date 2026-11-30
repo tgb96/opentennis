@@ -216,6 +216,76 @@ test("confirmar solo el lunes conserva la programación del sábado", () => {
   assert.match(sent[0].text, /Programación actualizada/);
 });
 
+test("suspender hoy retira solo la agenda operativa y conserva los partidos oficiales", () => {
+  const stored = new Map([["TELEGRAM_LIVE_SCHEDULE", JSON.stringify({
+    week: "16",
+    slots: [
+      { date: "28/11/2026", start: "12:00", end: "13:30", court: "1", label: "A vs B", type: "escalerilla" },
+      { date: "30/11/2026", start: "20:00", end: "22:00", court: "1", label: "César Maturana vs Paulo Barrera", type: "escalerilla" },
+      { date: "30/11/2026", start: "20:00", end: "22:00", court: "2", label: "Tomás Gómez vs Diego Fossa", type: "escalerilla" }
+    ]
+  })]]);
+  const sent = [];
+  const context = createContext({
+    PropertiesService: {
+      getScriptProperties: () => ({
+        getProperty: key => stored.has(key) ? stored.get(key) : null,
+        setProperty: (key, value) => stored.set(key, value),
+        deleteProperty: key => stored.delete(key)
+      })
+    },
+    LockService: {
+      getScriptLock: () => ({ waitLock() {}, releaseLock() {} })
+    }
+  });
+  context.telegramGetPending_ = () => ({
+    kind: "schedule_cancel",
+    date: "30/11/2026",
+    reason: "Cambio de focos",
+    affectedSlots: 2
+  });
+  context.telegramSendMessage_ = (chatId, text) => sent.push({ chatId, text });
+  context.adminSaveMatch_ = () => { throw new Error("no debe modificar el fixture"); };
+  context.telegramConfirmPending_("8824395869");
+  const saved = JSON.parse(stored.get("TELEGRAM_LIVE_SCHEDULE"));
+  assert.deepEqual(Array.from(saved.slots, slot => slot.date), ["28/11/2026"]);
+  assert.equal(saved.suspensions[0].date, "30/11/2026");
+  assert.equal(saved.suspensions[0].reason, "Cambio de focos");
+  assert.match(sent[0].text, /programación oficial no fue modificada/i);
+});
+
+test("una nueva programación del día deja sin efecto su suspensión operativa", () => {
+  const stored = new Map([["TELEGRAM_LIVE_SCHEDULE", JSON.stringify({
+    week: "16",
+    slots: [],
+    suspensions: [{ date: "30/11/2026", reason: "Cambio de focos" }]
+  })]]);
+  const context = createContext({
+    PropertiesService: {
+      getScriptProperties: () => ({
+        getProperty: key => stored.has(key) ? stored.get(key) : null,
+        setProperty: (key, value) => stored.set(key, value),
+        deleteProperty: key => stored.delete(key)
+      })
+    },
+    LockService: {
+      getScriptLock: () => ({ waitLock() {}, releaseLock() {} })
+    }
+  });
+  context.telegramGetPending_ = () => ({
+    kind: "schedule",
+    week: "16",
+    partial: true,
+    dates: ["30/11/2026"],
+    slots: [{ date: "30/11/2026", start: "20:00", end: "22:00", court: "2", label: "Tomás Gómez vs Diego Fossa", type: "escalerilla" }]
+  });
+  context.telegramSendMessage_ = () => {};
+  context.telegramConfirmPending_("8824395869");
+  const saved = JSON.parse(stored.get("TELEGRAM_LIVE_SCHEDULE"));
+  assert.equal(saved.slots.length, 1);
+  assert.deepEqual(Array.from(saved.suspensions), []);
+});
+
 test("publica una sola tarjeta desde el domingo y retira cada día al terminar", () => {
   const context = createContext();
   const schedule = {
