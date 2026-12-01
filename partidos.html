@@ -1459,9 +1459,12 @@ function partesTurnoPersonal(turno) {
 
 function programacionPersonalHTML(fila, mapaSemanas) {
   const estado = OPEN_TENNIS_DATA.normalizeStatus(estadoFinal(fila));
+  const fechaEncabezado = estado === "programado"
+    ? fila.fechaSemana || fila.fechaOficial
+    : fila.fechaOficial || fila.fechaSemana;
   const programacionVigente = escapeHTML(construirEtiquetaSemana(
     fila.semana,
-    fila.fechaSemana || fila.fechaOficial,
+    fechaEncabezado,
     mapaSemanas
   ));
   if (estado !== "programado") return `<div class="card-top">${programacionVigente}</div>`;

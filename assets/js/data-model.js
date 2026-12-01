@@ -130,6 +130,11 @@
   function visibleMatchNote(value, effectiveStatus) {
     const note = String(value || "").trim();
     const status = normalizeStatus(effectiveStatus);
+    const normalizedNote = normalizeText(note);
+
+    if (normalizedNote.includes("registrado mediante el bot de telegram")) {
+      return "";
+    }
 
     if (status === MATCH_STATUSES.JUGADO && isAdministrativeStatusNote(note)) {
       return "";

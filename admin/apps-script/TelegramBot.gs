@@ -64,6 +64,33 @@ function telegramAuthorizeAdmin(userId) {
   return { ok: true, adminUserId: cleanId };
 }
 
+function telegramRemovePublicBotNotes() {
+  adminAssertAuthorized_();
+  var spreadsheet = adminGetSpreadsheet_();
+  var sheet = adminGetSheetByGid_(spreadsheet, ADMIN_CONFIG.REGISTRO_GID);
+  var notesColumn = ADMIN_CONFIG.COLUMNS.REGISTRO.NOTES + 1;
+  var lastRow = sheet.getLastRow();
+  if (lastRow < 2) return { ok: true, cleared: 0 };
+
+  var range = sheet.getRange(2, notesColumn, lastRow - 1, 1);
+  var values = range.getDisplayValues();
+  var cleared = 0;
+  var cleaned = values.map(function(row) {
+    var note = String(row[0] || "").trim();
+    if (adminNormalizeText_(note).indexOf("registrado mediante el bot de telegram") >= 0) {
+      cleared++;
+      return [""];
+    }
+    return [note];
+  });
+
+  if (cleared) {
+    range.setValues(cleaned);
+    SpreadsheetApp.flush();
+  }
+  return { ok: true, cleared: cleared };
+}
+
 function telegramRegisterWebhook() {
   adminAssertAuthorized_();
   return telegramRegisterWebhook_();
@@ -552,7 +579,7 @@ function telegramParseResult_(text, matches, today) {
     status: ADMIN_STATUSES.JUGADO,
     date: adminNormalizeDate_(today),
     scheduleType: match.scheduleType || ADMIN_CONFIG.SCHEDULE_TYPES.OFICIAL,
-    notes: "Registrado mediante el bot de Telegram"
+    notes: ""
   });
   var winnerScore = calculated.winnerIndex === 0 ? score1 : score2;
   var loserScore = calculated.winnerIndex === 0 ? score2 : score1;
@@ -594,7 +621,7 @@ function telegramBuildWoPending_(winnerHint, loserHint, matches, today) {
       status: winnerIsPlayer1 ? ADMIN_STATUSES.WO_J2 : ADMIN_STATUSES.WO_J1,
       date: adminNormalizeDate_(today),
       scheduleType: match.scheduleType || ADMIN_CONFIG.SCHEDULE_TYPES.OFICIAL,
-      notes: "W/O registrado mediante el bot de Telegram"
+      notes: ""
     },
     summary: winner + " ganó a " + loser + " por W/O 6-0, 6-0"
   };

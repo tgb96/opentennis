@@ -42,6 +42,7 @@ test("oculta un estado pendiente obsoleto cuando el partido ya fue jugado", () =
   assert.equal(data.visibleMatchNote("Nueva fecha por coordinar", "Jugado"), "");
   assert.equal(data.visibleMatchNote("Se jugó con luz artificial", "Jugado"), "Se jugó con luz artificial");
   assert.equal(data.visibleMatchNote("Por coordinar", "Por coordinar"), "Por coordinar");
+  assert.equal(data.visibleMatchNote("Registrado mediante el bot de Telegram", "Jugado"), "");
 });
 
 test("detecta IDs de partido duplicados", () => {

@@ -148,6 +148,7 @@ test("interpreta los marcadores reenviados y conserva el super tie-break", () =>
   assert.equal(cata.summary, "Kamila Riquelme venció a Catalina Valladares 6-4, 6-1");
   assert.equal(cata.payload.set1Player1, 6);
   assert.equal(cata.payload.set2Player2, 1);
+  assert.equal(cata.payload.notes, "");
 
   const genaro = context.telegramParseResult_("Genaro 6 5 10\nCristhian 2 7 5", matches, "28/11/2026");
   assert.equal(genaro.summary, "Genaro Espinoza venció a Cristhian Linares 6-2, 5-7, 10-5");
@@ -159,6 +160,7 @@ test("aplica la convención del club: quien pasa el W/O es el ganador", () => {
   const pending = context.telegramParseResult_("Javier González pasa WO a Diego Cervantes", matches, "28/11/2026");
   assert.equal(pending.payload.status, "wo_j1");
   assert.equal(pending.summary, "Javier González ganó a Diego Cervantes por W/O 6-0, 6-0");
+  assert.equal(pending.payload.notes, "");
 });
 
 test("reconoce alias con tildes, abreviaciones y nombres compuestos", () => {

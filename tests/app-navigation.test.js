@@ -127,6 +127,7 @@ test("el calendario personal conserva la fecha canónica de cada semana", () => 
   assert.match(matchesSource, /function completarMapaSemanasCanonicas/);
   assert.match(matchesSource, /const oficiales = filasSemana\.filter/);
   assert.match(matchesSource, /: etiquetaSemana\(fila\.semana, mapaSemanas\)/);
+  assert.match(matchesSource, /estado === "programado"\s*\? fila\.fechaSemana \|\| fila\.fechaOficial\s*:\s*fila\.fechaOficial \|\| fila\.fechaSemana/);
 });
 
 test("las tarjetas no repiten estados administrativos", () => {
