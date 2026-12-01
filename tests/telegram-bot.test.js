@@ -100,6 +100,47 @@ test("publica el menú de comandos en Telegram", () => {
   ]);
 });
 
+test("activar el webhook elimina el proceso lento sin descartar mensajes", () => {
+  const values = new Map([
+    ["TELEGRAM_BOT_TOKEN", "123:token"],
+    ["TELEGRAM_WEBHOOK_SECRET", "secret"],
+    ["TELEGRAM_WEB_APP_URL", "https://example.test/exec"],
+    ["TELEGRAM_ADMIN_USER_ID", "8824395869"],
+    ["TELEGRAM_POLL_OFFSET", "100"]
+  ]);
+  const pollingTrigger = { getHandlerFunction: () => "telegramPollUpdates" };
+  const otherTrigger = { getHandlerFunction: () => "otraFuncion" };
+  const deleted = [];
+  let request;
+  const context = createContext({
+    PropertiesService: {
+      getScriptProperties: () => ({
+        getProperty: key => values.has(key) ? values.get(key) : null,
+        deleteProperty: key => values.delete(key)
+      })
+    },
+    ScriptApp: {
+      getProjectTriggers: () => [pollingTrigger, otherTrigger],
+      deleteTrigger: trigger => deleted.push(trigger)
+    },
+    UrlFetchApp: {
+      fetch: (url, options) => {
+        request = { url, options };
+        return { getContentText: () => JSON.stringify({ ok: true }) };
+      }
+    },
+    console: { log() {} }
+  });
+  const result = context.telegramRegisterWebhook_();
+  const payload = JSON.parse(request.options.payload);
+  assert.equal(result.mode, "webhook");
+  assert.equal(result.pollingTriggersRemoved, 1);
+  assert.deepEqual(deleted, [pollingTrigger]);
+  assert.equal(values.has("TELEGRAM_POLL_OFFSET"), false);
+  assert.equal(payload.drop_pending_updates, false);
+  assert.deepEqual(payload.allowed_updates, ["message"]);
+});
+
 test("interpreta los marcadores reenviados y conserva el super tie-break", () => {
   const context = createContext();
   const cata = context.telegramParseResult_("Cata  4  1\nCami  6  6", matches, "28/11/2026");

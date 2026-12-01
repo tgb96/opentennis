@@ -84,13 +84,25 @@ function telegramRegisterWebhook_() {
     payload: JSON.stringify({
       url: webhookUrl,
       allowed_updates: ["message"],
-      drop_pending_updates: true
+      drop_pending_updates: false
     }),
     muteHttpExceptions: true
   });
   var result = JSON.parse(response.getContentText() || "{}");
   if (!result.ok) throw new Error("Telegram rechazó el webhook: " + (result.description || "error desconocido"));
-  return { ok: true, webhookConfigured: true, adminConfigured: Boolean(properties.getProperty(ADMIN_CONFIG.TELEGRAM_ADMIN_USER_ID_PROPERTY)) };
+  var pollingTriggers = ScriptApp.getProjectTriggers().filter(function(trigger) {
+    return trigger.getHandlerFunction() === "telegramPollUpdates";
+  });
+  pollingTriggers.forEach(function(trigger) { ScriptApp.deleteTrigger(trigger); });
+  properties.deleteProperty(ADMIN_CONFIG.TELEGRAM_POLL_OFFSET_PROPERTY);
+  console.log("Telegram webhook configurado. Procesos lentos retirados: " + pollingTriggers.length);
+  return {
+    ok: true,
+    mode: "webhook",
+    webhookConfigured: true,
+    pollingTriggersRemoved: pollingTriggers.length,
+    adminConfigured: Boolean(properties.getProperty(ADMIN_CONFIG.TELEGRAM_ADMIN_USER_ID_PROPERTY))
+  };
 }
 
 function telegramEnablePolling() {
