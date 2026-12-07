@@ -18,17 +18,29 @@ var ADMIN_CONFIG = Object.freeze({
   TELEGRAM_PENDING_MINUTES: 30,
   UNDO_WINDOW_MINUTES: 10,
   REGISTRO_COLUMN_COUNT: 23,
-  INACTIVE_FIXTURE: Object.freeze({
-    EFFECTIVE_FROM: "29/10/2026",
-    REASON: "Renuncia de Felipe Reyes al club",
-    MATCH_IDS: Object.freeze([
-      "2026-s1-a-felipe-reyes-jose-astete",
-      "2026-s2-a-claudio-aedo-felipe-reyes",
-      "2026-s5-a-angelo-basualto-felipe-reyes",
-      "2026-s12-a-diego-fossa-felipe-reyes",
-      "2026-s15-a-felipe-reyes-nicolas-collao"
-    ])
-  }),
+  INACTIVE_FIXTURES: Object.freeze([
+    Object.freeze({
+      EFFECTIVE_FROM: "29/10/2026",
+      REASON: "Renuncia de Felipe Reyes al club",
+      MATCH_IDS: Object.freeze([
+        "2026-s1-a-felipe-reyes-jose-astete",
+        "2026-s2-a-claudio-aedo-felipe-reyes",
+        "2026-s5-a-angelo-basualto-felipe-reyes",
+        "2026-s12-a-diego-fossa-felipe-reyes",
+        "2026-s15-a-felipe-reyes-nicolas-collao"
+      ])
+    }),
+    Object.freeze({
+      EFFECTIVE_FROM: "07/12/2026",
+      REASON: "Retiro de Diego Cervantes de la escalerilla",
+      MATCH_IDS: Object.freeze([
+        "2026-s10-b-diego-cervantes-hernan-bravo",
+        "2026-s11-b-diego-cervantes-genaro-espinoza",
+        "2026-s13-b-diego-cervantes-gonzalo-barros",
+        "2026-s14-b-diego-cervantes-matias-arellano"
+      ])
+    })
+  ]),
   INTERCLUB_RECOVERY: Object.freeze({
     DATE: "12/12/2026",
     NOTES: "Jornada extraordinaria · recuperación por interclub del 07/11/2026",

@@ -382,6 +382,25 @@ test("el administrador excluye los cinco partidos pendientes anulados por la ren
   }, "9/11/2026"), false);
 });
 
+test("el administrador excluye los cuatro pendientes anulados por el retiro de Diego", () => {
+  const context = createContext();
+  const pendingMatchIds = [
+    "2026-s10-b-diego-cervantes-hernan-bravo",
+    "2026-s11-b-diego-cervantes-genaro-espinoza",
+    "2026-s13-b-diego-cervantes-gonzalo-barros",
+    "2026-s14-b-diego-cervantes-matias-arellano"
+  ];
+
+  pendingMatchIds.forEach(matchId => {
+    assert.equal(context.adminIsInactiveFixtureMatch_({ matchId }, "7/12/2026"), true);
+    assert.equal(context.adminIsInactiveFixtureMatch_({ matchId }, "6/12/2026"), false);
+  });
+
+  assert.equal(context.adminIsInactiveFixtureMatch_({
+    matchId: "2026-s16-b-diego-cervantes-javier-gonzalez"
+  }, "7/12/2026"), false);
+});
+
 test("programa la jornada extraordinaria del interclub sin cambiar cancha ni horario", () => {
   const context = createContext();
   const saved = [];

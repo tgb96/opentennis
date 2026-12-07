@@ -1342,7 +1342,7 @@ function prepararFila(fila, mapaSemanas) {
     : "";
   const antecedente = window.OPEN_TENNIS_EVENTS && window.OPEN_TENNIS_EVENTS.archivedForMatch(fila.matchId);
   fila._antecedenteBoxHTML = antecedente
-    ? `<div class="archive-result-box"><strong>Resultado jugado originalmente:</strong> ${escapeHTML(abreviarNombre(antecedente.winner))} ganó ${escapeHTML(antecedente.score)}. Sin efecto clasificatorio desde el 29/10/2026.</div>`
+    ? `<div class="archive-result-box"><strong>Resultado jugado originalmente:</strong> ${escapeHTML(abreviarNombre(antecedente.winner))} ganó ${escapeHTML(antecedente.score)}. Sin efecto clasificatorio desde el ${escapeHTML(antecedente.resolutionDate)}.</div>`
     : "";
   fila._fechaBoxHTML = mostrarFechaJugado
     ? `<div class="fecha-box"><span class="info-icon">📅</span>Jugado el ${escapeHTML(fecha)}</div>`
@@ -1957,6 +1957,9 @@ function aplicarResolucionRetiro(filas) {
 
 function filaParaProgramacion(fila) {
   if (!fila || !fila._horarioLiberado) return fila;
+  const motivoLiberacion = window.OPEN_TENNIS_EVENTS && window.OPEN_TENNIS_EVENTS.releaseReasonForMatch
+    ? window.OPEN_TENNIS_EVENTS.releaseReasonForMatch(fila)
+    : "Horario liberado";
   return {
     ...fila,
     esLibre: true,
@@ -1965,11 +1968,11 @@ function filaParaProgramacion(fila) {
     categoria: "",
     registro: null,
     estadoFixture: "Horario libre",
-    observaciones: "Horario liberado por renuncia al club",
+    observaciones: motivoLiberacion,
     _estado: "Horario libre",
     _estadoClase: claseEstado("Horario libre"),
     _resultado: "",
-    _observacion: "Horario liberado por renuncia al club",
+    _observacion: motivoLiberacion,
     _fecha: "",
     _resultadoTablaHTML: "",
     _resultadoBoxHTML: "",

@@ -723,8 +723,8 @@
         const withdrawalHtml = withdrawal ? `
           <section class="home-info-card home-withdrawal-card" aria-label="Situación de la temporada">
             <span class="home-card-kicker">Situación de la temporada</span>
-            <h3>Renunció al club</h3>
-            <p>Felipe renunció el ${escapeHtml(withdrawal.date)}. Por resolución de la directiva, todos sus partidos se computan como W/O para sus rivales; los resultados jugados siguen visibles solo como antecedente.</p>
+            <h3>${escapeHtml(withdrawal.label)}</h3>
+            <p>${escapeHtml(withdrawal.publicMessage)} Por resolución de la directiva, todos sus partidos se computan como W/O para sus rivales; los resultados jugados siguen visibles solo como antecedente.</p>
           </section>` : "";
         const seasonHtml = `
           <section class="home-info-card season-card" aria-labelledby="seasonHomeTitle">

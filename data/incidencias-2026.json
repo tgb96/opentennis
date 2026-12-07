@@ -46,6 +46,61 @@
         "2026-s12-a-diego-fossa-felipe-reyes",
         "2026-s15-a-felipe-reyes-nicolas-collao"
       ]
+    },
+    {
+      "jugador": "Diego Cervantes",
+      "categoria": "B",
+      "fecha": "07/12/2026",
+      "etiqueta": "Retirado de la escalerilla",
+      "fundamento": [
+        "Precedente directivo aplicado a Felipe Reyes en la temporada 2026",
+        "Sección II, regla 1: casos no contemplados",
+        "Sección III, apartado Importante: retiro del campeonato"
+      ],
+      "resolucion": "La directiva aplicó un W/O administrativo 6-0, 6-0 a favor de cada rival, tanto en los partidos pendientes como en los ya disputados. Los resultados jugados se conservan solo como antecedente histórico y no afectan la clasificación.",
+      "partidosJugadosSinEfecto": [
+        {
+          "matchId": "2026-s2-b-diego-cervantes-oscar-morales",
+          "fecha": "30/05/2026",
+          "jugador1": "Oscar Morales",
+          "jugador2": "Diego Cervantes",
+          "ganador": "Diego Cervantes",
+          "marcador": "6-3, 6-2"
+        },
+        {
+          "matchId": "2026-s5-b-cristhian-linares-diego-cervantes",
+          "fecha": "20/06/2026",
+          "jugador1": "Cristhian Linares",
+          "jugador2": "Diego Cervantes",
+          "ganador": "Cristhian Linares",
+          "marcador": "6-7, 6-3, 10-0",
+          "detalle": "Retiro durante el segundo set"
+        },
+        {
+          "matchId": "2026-s8-b-daniel-vega-diego-cervantes",
+          "fecha": "11/07/2026",
+          "jugador1": "Diego Cervantes",
+          "jugador2": "Daniel Vega",
+          "ganador": "Diego Cervantes",
+          "marcador": "6-3, 4-6, 10-3"
+        },
+        {
+          "matchId": "2026-s9-b-diego-cervantes-jaime-valdebenito",
+          "fecha": "07/11/2026",
+          "jugador1": "Jaime Valdebenito",
+          "jugador2": "Diego Cervantes",
+          "ganador": "Jaime Valdebenito",
+          "marcador": "7-6, 4-6, 10-7"
+        }
+      ],
+      "partidosPendientes": 4,
+      "partidosDisputados": 5,
+      "horariosLiberados": [
+        "2026-s10-b-diego-cervantes-hernan-bravo",
+        "2026-s11-b-diego-cervantes-genaro-espinoza",
+        "2026-s13-b-diego-cervantes-gonzalo-barros",
+        "2026-s14-b-diego-cervantes-matias-arellano"
+      ]
     }
   ]
 }

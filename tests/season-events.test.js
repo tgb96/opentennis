@@ -134,3 +134,41 @@ test("mantiene a Felipe último si la hoja ya tiene 0 puntos y 8 jugados", () =>
   assert.equal(ranking[0].player, "Claudio Aedo");
   assert.deepEqual([ranking[1].player, ranking[1].position, ranking[1].points, ranking[1].played], ["Felipe Reyes", 2, 0, 8]);
 });
+
+test("el retiro de Diego alcanza nueve cruces y libera cuatro horarios", () => {
+  const diego = events.WITHDRAWALS.find(item => item.player === "Diego Cervantes");
+  assert.equal(diego.date, "07/12/2026");
+  assert.equal(diego.matchIds.length, 9);
+  assert.equal(diego.pendingMatchIds.length, 4);
+  assert.equal(diego.archived.length, 4);
+  assert.equal(diego.matchIds.filter(id => events.isReleasedSlot(id)).length, 4);
+  assert.equal(events.withdrawalForPlayer("Diego Cervantes").label, "Retirado de la escalerilla");
+});
+
+test("la resolución de Diego produce la tabla B aprobada", () => {
+  const current = [
+    ["Cristhian Linares", 16, 8], ["Genaro Espinoza", 15, 6], ["Daniel Vega", 13, 7],
+    ["Jaime Valdebenito", 12, 5], ["Javier González", 12, 6], ["Hernán Bravo", 8, 4],
+    ["Diego Cervantes", 7, 5], ["Matías Arellano", 5, 6], ["Gonzalo Barros", 4, 7],
+    ["Oscar Morales", 1, 8]
+  ].map((row, index) => ({ category: "B", position: index + 1, player: row[0], points: row[1], played: row[2] }));
+  const ranking = events.applyToRankings(current);
+  assert.deepEqual(ranking.map(row => [row.player, row.points, row.played]), [
+    ["Genaro Espinoza", 18, 7], ["Cristhian Linares", 17, 8], ["Daniel Vega", 15, 7],
+    ["Jaime Valdebenito", 13, 5], ["Javier González", 12, 6], ["Hernán Bravo", 11, 5],
+    ["Matías Arellano", 8, 7], ["Gonzalo Barros", 7, 8], ["Oscar Morales", 4, 8],
+    ["Diego Cervantes", 0, 9]
+  ]);
+});
+
+test("un pendiente de Diego se convierte en W/O y un horario liberado", () => {
+  const match = {
+    matchId: "2026-s11-b-diego-cervantes-genaro-espinoza",
+    jugador1: "Diego Cervantes",
+    jugador2: "Genaro Espinoza"
+  };
+  const record = events.classificationRecordForMatch(match);
+  assert.deepEqual([record.winner, record.pointsPlayer1, record.pointsPlayer2, record.date], ["Genaro Espinoza", 0, 3, "07/12/2026"]);
+  assert.equal(events.isReleasedSlot(match), true);
+  assert.equal(events.releaseReasonForMatch(match), "Horario liberado por retiro de la escalerilla");
+});

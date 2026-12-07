@@ -1598,7 +1598,7 @@
           ${historialHTML(stats.historial)}
         </div>
 
-        ${retiro ? `<div class="detalle-extra detalle-retiro"><strong>Renunció al club el ${escaparHTML(retiro.date)}</strong><br>La directiva aplicó W/O 6-0, 6-0 a favor de todos sus rivales. Los tres resultados disputados se conservan arriba solo como antecedente y no afectan la tabla.</div>` : ""}
+        ${retiro ? `<div class="detalle-extra detalle-retiro"><strong>${escaparHTML(retiro.label)} · ${escaparHTML(retiro.date)}</strong><br>La directiva aplicó W/O 6-0, 6-0 a favor de todos sus rivales. Los resultados disputados se conservan arriba solo como antecedente y no afectan la tabla.</div>` : ""}
 
         <div class="detalle-extra">
           <strong>📅 Próximo partido:</strong> ${escaparHTML(stats.proximo)}
@@ -1652,7 +1652,7 @@
         </div>
       </div>
 
-      ${retiro ? `<div class="mobile-detalle-extra detalle-retiro"><div class="detalle-icono">ℹ️</div><div><strong>Renunció al club el ${escaparHTML(retiro.date)}</strong><span class="mobile-detalle-extra-linea">Todos sus partidos se resolvieron por W/O para sus rivales. Los resultados jugados quedan solo como antecedente.</span></div></div>` : ""}
+      ${retiro ? `<div class="mobile-detalle-extra detalle-retiro"><div class="detalle-icono">ℹ️</div><div><strong>${escaparHTML(retiro.label)} · ${escaparHTML(retiro.date)}</strong><span class="mobile-detalle-extra-linea">Todos sus partidos se resolvieron por W/O para sus rivales. Los resultados jugados quedan solo como antecedente.</span></div></div>` : ""}
 
       <div class="mobile-detalle-extra">
         <div class="detalle-icono">📅</div>
@@ -1946,7 +1946,7 @@
     const filasDesktop = jugadores.map(j => `
       <tr class="fila-jugador" data-detalle="${escaparHTML(j.detalleId)}" data-player-key="${escaparHTML(j._jugadorKey)}">
         <td class="posicion">${escaparHTML(j.posicion)}</td>
-        <td>${escaparHTML(j.jugador)}${OPEN_TENNIS_EVENTS && OPEN_TENNIS_EVENTS.withdrawalForPlayer(j.jugador) ? '<span class="retiro-badge">Renunció al club</span>' : ''}</td>
+        <td>${escaparHTML(j.jugador)}${OPEN_TENNIS_EVENTS && OPEN_TENNIS_EVENTS.withdrawalForPlayer(j.jugador) ? `<span class="retiro-badge">${escaparHTML(OPEN_TENNIS_EVENTS.withdrawalForPlayer(j.jugador).label)}</span>` : ''}</td>
         <td class="puntos">${escaparHTML(j.puntos)}</td>
         <td class="jugados">${escaparHTML(j.stats.jugados)}</td>
         <td>${zonaHTML(j.zona)}</td>
@@ -1965,7 +1965,7 @@
           <div class="card-posicion">${escaparHTML(j.posicion)}</div>
 
           <div class="card-info">
-            <div class="card-nombre">${escaparHTML(j.jugador)}${OPEN_TENNIS_EVENTS && OPEN_TENNIS_EVENTS.withdrawalForPlayer(j.jugador) ? '<span class="retiro-badge">Renunció al club</span>' : ''}</div>
+            <div class="card-nombre">${escaparHTML(j.jugador)}${OPEN_TENNIS_EVENTS && OPEN_TENNIS_EVENTS.withdrawalForPlayer(j.jugador) ? `<span class="retiro-badge">${escaparHTML(OPEN_TENNIS_EVENTS.withdrawalForPlayer(j.jugador).label)}</span>` : ''}</div>
             ${j.zona ? `<div class="card-zona">${zonaHTML(j.zona)}</div>` : ""}
           </div>
 

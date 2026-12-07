@@ -507,15 +507,15 @@ function adminToday_() {
 }
 
 function adminIsInactiveFixtureMatch_(match, todayValue) {
-  var inactive = ADMIN_CONFIG.INACTIVE_FIXTURE;
-  if (!inactive || !match) return false;
-
+  var inactiveList = ADMIN_CONFIG.INACTIVE_FIXTURES || (ADMIN_CONFIG.INACTIVE_FIXTURE ? [ADMIN_CONFIG.INACTIVE_FIXTURE] : []);
+  if (!inactiveList.length || !match) return false;
   var today = adminComparableDate_(todayValue || adminToday_());
-  var effectiveFrom = adminComparableDate_(inactive.EFFECTIVE_FROM);
-  if (!today || !effectiveFrom || today < effectiveFrom) return false;
-
+  if (!today) return false;
   var matchId = String(match.matchId || "").trim().toLowerCase();
-  return inactive.MATCH_IDS.indexOf(matchId) >= 0;
+  return inactiveList.some(function(inactive) {
+    var effectiveFrom = adminComparableDate_(inactive.EFFECTIVE_FROM);
+    return effectiveFrom && today >= effectiveFrom && inactive.MATCH_IDS.indexOf(matchId) >= 0;
+  });
 }
 
 function adminGetFixtureMatches_(fixtureSheet) {
