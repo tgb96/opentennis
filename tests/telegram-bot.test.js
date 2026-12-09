@@ -319,8 +319,27 @@ Horario 20:00 a 22:00
   assert.deepEqual(Array.from(parsed.dates), ["30/11/2026"]);
   assert.equal(parsed.slots.length, 2);
   assert.equal(parsed.slots.find(slot => slot.matchId === "a-tomas-diego").end, "22:00");
-  assert.match(context.telegramPendingPreview_(parsed), /Lunes 30 de noviembre/);
-  assert.match(context.telegramPendingPreview_(parsed), /Tomás Gómez vs Diego Fossa/);
+  const preview = context.telegramPendingPreview_(parsed);
+  assert.match(preview, /🎾 PARTIDOS DE ESCALERILLA \(2\)/);
+  assert.match(preview, /Lunes 30 de noviembre/);
+  assert.match(preview, /Tomás Gómez vs Diego Fossa · Categoría A/);
+});
+
+test("detalla por separado los partidos de escalerilla y los amistosos identificados", () => {
+  const context = createContext();
+  const parsed = context.telegramParseSchedule_(`SEMANA 16
+
+Solicitud de canchas sábado 28 de noviembre
+Horario 12:00 a 22:00
+
+⏰ 12:00 - 13:30
+* Cancha 1: Cristhian Linares vs Genaro Espinoza
+* Cancha 2: johan - invitado`, matches);
+  const preview = context.telegramPendingPreview_(parsed);
+  assert.match(preview, /🎾 PARTIDOS DE ESCALERILLA \(1\)/);
+  assert.match(preview, /Cristhian Linares vs Genaro Espinoza · Categoría B/);
+  assert.match(preview, /🤝 AMISTOSOS \/ USO DEL CLUB \(1\)/);
+  assert.match(preview, /johan - invitado/);
 });
 
 test("responde con el motivo cuando un mensaje no se puede interpretar", () => {

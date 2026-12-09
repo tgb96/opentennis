@@ -570,16 +570,33 @@ function telegramPendingPreview_(pending) {
     "Libres: " + (counts.libre || 0) + " · Sin asignar: " + (counts.sin_asignar || 0),
     ""
   ];
-  var lastDate = "";
-  pending.slots.forEach(function(slot) {
-    if (slot.date !== lastDate) {
-      preview.push(telegramPublicDayLabel_(telegramDateObject_(slot.date)) + " (" + slot.date + ")");
-      lastDate = slot.date;
-    }
-    preview.push(slot.start + "-" + slot.end + " · Cancha " + slot.court + " · " + slot.label);
-  });
+  telegramAppendScheduleSummary_(preview, pending.slots);
   preview.push("", "Responde /confirmar para guardar o /cancelar para descartar.");
   return preview.join("\n");
+}
+
+function telegramAppendScheduleSummary_(lines, slots) {
+  var sections = [
+    { type: "escalerilla", title: "🎾 PARTIDOS DE ESCALERILLA" },
+    { type: "amistoso", title: "🤝 AMISTOSOS / USO DEL CLUB" },
+    { type: "libre", title: "🟢 CANCHAS LIBRES" },
+    { type: "sin_asignar", title: "⚠️ SIN ASIGNAR" }
+  ];
+  sections.forEach(function(section) {
+    var sectionSlots = (slots || []).filter(function(slot) { return slot.type === section.type; });
+    if (!sectionSlots.length) return;
+    lines.push(section.title + " (" + sectionSlots.length + ")");
+    var lastDate = "";
+    sectionSlots.forEach(function(slot) {
+      if (slot.date !== lastDate) {
+        lines.push(telegramPublicDayLabel_(telegramDateObject_(slot.date)));
+        lastDate = slot.date;
+      }
+      var category = slot.type === "escalerilla" && slot.category ? " · Categoría " + slot.category : "";
+      lines.push("• " + slot.start + "-" + slot.end + " · Cancha " + slot.court + " · " + slot.label + category);
+    });
+    lines.push("");
+  });
 }
 
 function telegramParseResult_(text, matches, today) {
@@ -850,10 +867,18 @@ function telegramSendCurrentSchedule_(chatId) {
   var raw = PropertiesService.getScriptProperties().getProperty(ADMIN_CONFIG.TELEGRAM_LIVE_SCHEDULE_PROPERTY);
   if (!raw) return telegramSendMessage_(chatId, "Todavía no hay una programación semanal guardada.");
   var schedule = JSON.parse(raw);
-  var lines = [schedule.week ? "Programación vigente · Semana " + schedule.week : "Programación próxima fecha vigente"];
-  (schedule.slots || []).filter(function(slot) { return slot.type !== "sin_asignar"; }).forEach(function(slot) {
-    lines.push(slot.date + " · " + slot.start + "-" + slot.end + " · Cancha " + slot.court + " · " + slot.label);
-  });
+  var slots = schedule.slots || [];
+  var counts = slots.reduce(function(result, slot) {
+    result[slot.type] = (result[slot.type] || 0) + 1;
+    return result;
+  }, {});
+  var lines = [
+    schedule.week ? "Programación vigente · Semana " + schedule.week : "Programación próxima fecha vigente",
+    "Escalerilla: " + (counts.escalerilla || 0) + " · Amistosos/uso club: " + (counts.amistoso || 0),
+    "Libres: " + (counts.libre || 0) + " · Sin asignar: " + (counts.sin_asignar || 0),
+    ""
+  ];
+  telegramAppendScheduleSummary_(lines, slots);
   return telegramSendMessage_(chatId, lines.join("\n"));
 }
 
