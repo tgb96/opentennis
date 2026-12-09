@@ -104,7 +104,10 @@ const matches = [
   { matchId: "d-loreto-mj", week: "16", date: "28/11/2026", category: "D", player1: "María José Valladares", player2: "Loreto Pezoa", status: "programado", scheduleType: "oficial" },
   { matchId: "a-tomas-diego", week: "2", date: "30/05/2026", category: "A", player1: "Tomás Gómez", player2: "Diego Fossa", status: "por_coordinar", scheduleType: "oficial" },
   { matchId: "c-paulo-cesar", week: "15", date: "14/11/2026", category: "C", player1: "César Maturana", player2: "Paulo Barrera", status: "por_coordinar", scheduleType: "oficial" },
-  { matchId: "b-oscar-hernan", week: "16", date: "28/11/2026", category: "B", player1: "Hernán Bravo", player2: "Oscar Morales", status: "programado", scheduleType: "oficial" }
+  { matchId: "b-oscar-hernan", week: "16", date: "28/11/2026", category: "B", player1: "Hernán Bravo", player2: "Oscar Morales", status: "programado", scheduleType: "oficial" },
+  { matchId: "c-juan-hernan", week: "15", date: "14/11/2026", category: "C", player1: "Juan Muñoz", player2: "Hernán Medel", status: "por_coordinar", scheduleType: "oficial" },
+  { matchId: "b-javier-daniel", week: "13", date: "31/10/2026", category: "B", player1: "Javier González", player2: "Daniel Vega", status: "por_coordinar", scheduleType: "oficial" },
+  { matchId: "c-hernan-cesar", week: "12", date: "24/10/2026", category: "C", player1: "Hernán Medel", player2: "César Maturana", status: "por_coordinar", scheduleType: "oficial" }
 ];
 
 test("la ayuda explica todos los comandos y los formatos de resultado", () => {
@@ -340,6 +343,34 @@ Horario 12:00 a 22:00
   assert.match(preview, /Cristhian Linares vs Genaro Espinoza · Categoría B/);
   assert.match(preview, /🤝 AMISTOSOS \/ USO DEL CLUB \(1\)/);
   assert.match(preview, /johan - invitado/);
+});
+
+test("reconoce como escalerilla abreviaciones, guiones sin espacios y la marca es", () => {
+  const context = createContext();
+  const parsed = context.telegramParseSchedule_(`SEMANA 13
+
+Solicitud de canchas sábado 12 de diciembre
+Horario 19:00 a 22:00
+
+⏰ 19:00 - 20:30
+* Cancha 1: Juan M - Hernán Medel (E)
+* Cancha 2: Hernán Medel - invitado
+
+Solicitud de canchas lunes 14 de diciembre
+Horario 20:00 a 22:00
+
+⏰ 20:00 - 21:00
+* Cancha 1: javier-daniel ( es )
+* Cancha 2: Hernan Medel - cesar (es)
+
+⏰ 21:00 - 22:00
+* Cancha 1: Javier- Daniel ( es )
+* Cancha 2: Hernan Medel - Cesar (es)`, matches);
+  assert.equal(parsed.counts.escalerilla, 3);
+  assert.equal(parsed.counts.amistoso, 1);
+  assert.equal(parsed.slots.find(slot => slot.matchId === "c-juan-hernan").label, "Juan Muñoz vs Hernán Medel");
+  assert.equal(parsed.slots.find(slot => slot.matchId === "b-javier-daniel").end, "22:00");
+  assert.equal(parsed.slots.find(slot => slot.matchId === "c-hernan-cesar").end, "22:00");
 });
 
 test("responde con el motivo cuando un mensaje no se puede interpretar", () => {

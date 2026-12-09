@@ -716,6 +716,11 @@ function telegramCanonicalHint_(value) {
     "maria jose": "maria jose valladares",
     "m jose": "maria jose valladares",
     "nico": "nicolas collao",
+    "juan": "juan munoz",
+    "juan m": "juan munoz",
+    "javier": "javier gonzalez",
+    "daniel": "daniel vega",
+    "cesar": "cesar maturana",
     "cristhian": "cristhian linares",
     "christian": "cristhian linares"
   };
@@ -825,8 +830,9 @@ function telegramScheduleAssignment_(rawValue, matches) {
   if (!value) return { type: "sin_asignar", label: "Sin asignar" };
   if (adminNormalizeText_(value) === "libre") return { type: "libre", label: "Libre" };
 
-  var clean = value.replace(/\(\s*e\s*\)/ig, "").trim();
-  var parts = clean.split(/\s+vs\.?\s+|\s*\/\s*|\s+-\s+/i).map(function(part) { return part.trim(); }).filter(Boolean);
+  var explicitLadder = /\(\s*(?:e|es|escalerilla)\s*\)/i.test(value);
+  var clean = value.replace(/\(\s*(?:e|es|escalerilla)\s*\)/ig, "").trim();
+  var parts = clean.split(/\s+vs\.?\s+|\s*\/\s*|\s*-\s*/i).map(function(part) { return part.trim(); }).filter(Boolean);
   if (parts.length < 2) return { type: "amistoso", label: value, player1: value };
   try {
     var resolved = telegramFindMatch_(parts[0], parts[1], matches, true);
@@ -839,6 +845,19 @@ function telegramScheduleAssignment_(rawValue, matches) {
       category: resolved.match.category
     };
   } catch (error) {
+    if (explicitLadder) {
+      try {
+        var historical = telegramFindMatch_(parts[0], parts[1], matches, false);
+        return {
+          type: "escalerilla",
+          label: historical.match.player1 + " vs " + historical.match.player2,
+          player1: historical.match.player1,
+          player2: historical.match.player2,
+          matchId: historical.match.matchId,
+          category: historical.match.category
+        };
+      } catch (historicalError) {}
+    }
     return { type: "amistoso", label: value, player1: parts[0], player2: parts[1] };
   }
 }
