@@ -24,7 +24,7 @@ function telegramConfigureBot(token, adminUserId) {
     );
   }
   telegramRegisterCommands_();
-  return telegramRegisterWebhook_();
+  return telegramEnablePolling_({ dropPendingUpdates: true });
 }
 
 function telegramRegisterCommands() {
@@ -134,6 +134,17 @@ function telegramRegisterWebhook_() {
 
 function telegramEnablePolling() {
   adminAssertAuthorized_();
+  return telegramEnablePolling_({ dropPendingUpdates: false });
+}
+
+function telegramResetToReliablePolling() {
+  adminAssertAuthorized_();
+  return telegramEnablePolling_({ dropPendingUpdates: true });
+}
+
+function telegramEnablePolling_(options) {
+  options = options || {};
+  var dropPendingUpdates = Boolean(options.dropPendingUpdates);
   var properties = PropertiesService.getScriptProperties();
   var token = properties.getProperty(ADMIN_CONFIG.TELEGRAM_BOT_TOKEN_PROPERTY);
   if (!token) throw new Error("El bot no tiene una clave configurada.");
@@ -141,7 +152,7 @@ function telegramEnablePolling() {
   var response = UrlFetchApp.fetch("https://api.telegram.org/bot" + token + "/deleteWebhook", {
     method: "post",
     contentType: "application/json",
-    payload: JSON.stringify({ drop_pending_updates: false }),
+    payload: JSON.stringify({ drop_pending_updates: dropPendingUpdates }),
     muteHttpExceptions: true
   });
   var result = JSON.parse(response.getContentText() || "{}");
@@ -152,6 +163,7 @@ function telegramEnablePolling() {
   ScriptApp.getProjectTriggers().forEach(function(trigger) {
     if (trigger.getHandlerFunction() === "telegramPollUpdates") ScriptApp.deleteTrigger(trigger);
   });
+  if (dropPendingUpdates) properties.deleteProperty(ADMIN_CONFIG.TELEGRAM_POLL_OFFSET_PROPERTY);
   ScriptApp.newTrigger("telegramPollUpdates").timeBased().everyMinutes(1).create();
 
   var firstRun = telegramPollUpdates();
@@ -159,6 +171,7 @@ function telegramEnablePolling() {
     ok: true,
     mode: "polling",
     intervalMinutes: 1,
+    pendingUpdatesDiscarded: dropPendingUpdates,
     processedNow: firstRun && firstRun.processed || 0
   };
 }
@@ -183,22 +196,25 @@ function telegramPollUpdates() {
     var updates = result.result || [];
     var processed = 0;
     var failed = 0;
-    updates.forEach(function(update) {
+    for (var index = 0; index < updates.length; index++) {
+      var update = updates[index];
       try {
         // getUpdates + offset ya garantiza que cada mensaje se entregue una sola vez.
         // El filtro del webhook no se debe volver a aplicar en este modo.
         telegramHandleUpdate_(update, { skipClaim: true });
         processed++;
-      } catch (error) {
-        failed++;
-        console.error("Telegram polling update " + update.update_id + ": " + (error && error.stack || error));
-      } finally {
         var nextOffset = Number(update.update_id) + 1;
         if (Number.isFinite(nextOffset)) {
           properties.setProperty(ADMIN_CONFIG.TELEGRAM_POLL_OFFSET_PROPERTY, String(nextOffset));
         }
+      } catch (error) {
+        failed++;
+        console.error("Telegram polling update " + update.update_id + ": " + (error && error.stack || error));
+        // No avanzamos el offset: el siguiente ciclo debe reintentar este
+        // mensaje antes de procesar los posteriores y conservar el orden real.
+        break;
       }
-    });
+    }
     console.log("Telegram polling: recibidos=" + updates.length + ", procesados=" + processed + ", fallidos=" + failed);
     return { ok: true, received: updates.length, processed: processed, failed: failed };
   } finally {

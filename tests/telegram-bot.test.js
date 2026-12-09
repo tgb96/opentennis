@@ -181,6 +181,52 @@ test("activar el webhook elimina el proceso lento sin descartar mensajes", () =>
   assert.deepEqual(payload.allowed_updates, ["message"]);
 });
 
+test("reiniciar el transporte elimina la cola vieja y deja un solo sondeo por minuto", () => {
+  const values = new Map([
+    ["TELEGRAM_BOT_TOKEN", "123:token"],
+    ["TELEGRAM_POLL_OFFSET", "900"]
+  ]);
+  const pollingTrigger = { getHandlerFunction: () => "telegramPollUpdates" };
+  const deleted = [];
+  const requests = [];
+  let created = 0;
+  const context = createContext({
+    PropertiesService: {
+      getScriptProperties: () => ({
+        getProperty: key => values.has(key) ? values.get(key) : null,
+        deleteProperty: key => values.delete(key)
+      })
+    },
+    ScriptApp: {
+      getProjectTriggers: () => [pollingTrigger],
+      deleteTrigger: trigger => deleted.push(trigger),
+      newTrigger: handler => ({
+        timeBased: () => ({
+          everyMinutes: minutes => ({
+            create: () => { created++; return { handler, minutes }; }
+          })
+        })
+      })
+    },
+    UrlFetchApp: {
+      fetch: (url, options) => {
+        requests.push({ url, options });
+        return { getContentText: () => JSON.stringify({ ok: true }) };
+      }
+    }
+  });
+  context.telegramPollUpdates = () => ({ ok: true, processed: 0 });
+
+  const result = context.telegramEnablePolling_({ dropPendingUpdates: true });
+  const deleteRequest = requests.find(item => /deleteWebhook$/.test(item.url));
+  assert.equal(JSON.parse(deleteRequest.options.payload).drop_pending_updates, true);
+  assert.equal(values.has("TELEGRAM_POLL_OFFSET"), false);
+  assert.deepEqual(deleted, [pollingTrigger]);
+  assert.equal(created, 1);
+  assert.equal(result.mode, "polling");
+  assert.equal(result.pendingUpdatesDiscarded, true);
+});
+
 test("interpreta los marcadores reenviados y conserva el super tie-break", () => {
   const context = createContext();
   const cata = context.telegramParseResult_("Cata  4  1\nCami  6  6", matches, "28/11/2026");
