@@ -14,12 +14,13 @@ function createContext(extra = {}) {
 }
 
 test("ignora reintentos de un mismo mensaje de Telegram", () => {
-  const values = new Map();
+  const cache = new Map();
   const context = createContext({
-    PropertiesService: {
-      getScriptProperties: () => ({
-        getProperty: key => values.has(key) ? values.get(key) : null,
-        setProperty: (key, value) => values.set(key, value)
+    CacheService: {
+      getScriptCache: () => ({
+        get: key => cache.has(key) ? cache.get(key) : null,
+        put: (key, value) => cache.set(key, value),
+        remove: key => cache.delete(key)
       })
     },
     LockService: {
@@ -28,8 +29,47 @@ test("ignora reintentos de un mismo mensaje de Telegram", () => {
   });
   assert.equal(context.telegramClaimUpdate_(400), true);
   assert.equal(context.telegramClaimUpdate_(400), false);
-  assert.equal(context.telegramClaimUpdate_(399), false);
+  assert.equal(context.telegramClaimUpdate_(399), true);
   assert.equal(context.telegramClaimUpdate_(401), true);
+  context.telegramReleaseUpdate_(400);
+  assert.equal(context.telegramClaimUpdate_(400), true);
+});
+
+test("libera el mensaje si falla la respuesta para aceptar el reintento de Telegram", () => {
+  const cache = new Map();
+  const properties = new Map([
+    ["TELEGRAM_WEBHOOK_SECRET", "secret"],
+    ["TELEGRAM_ADMIN_USER_ID", "8824395869"]
+  ]);
+  const context = createContext({
+    CacheService: {
+      getScriptCache: () => ({
+        get: key => cache.has(key) ? cache.get(key) : null,
+        put: (key, value) => cache.set(key, value),
+        remove: key => cache.delete(key)
+      })
+    },
+    LockService: {
+      getScriptLock: () => ({ waitLock() {}, releaseLock() {} })
+    },
+    PropertiesService: {
+      getScriptProperties: () => ({ getProperty: key => properties.get(key) || null })
+    }
+  });
+  context.telegramSendMessage_ = () => { throw new Error("fallo transitorio"); };
+  const request = {
+    parameter: { telegram: "secret" },
+    postData: { contents: JSON.stringify({
+      update_id: 700,
+      message: {
+        from: { id: 8824395869 },
+        chat: { id: 8824395869, type: "private" },
+        text: "/ayuda"
+      }
+    }) }
+  };
+  assert.throws(() => context.telegramHandleWebhook_(request), /fallo transitorio/);
+  assert.equal(context.telegramClaimUpdate_(700), true);
 });
 
 test("el modo automático usa el offset de Telegram sin volver a descartar el mensaje", () => {

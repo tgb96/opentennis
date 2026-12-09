@@ -237,7 +237,15 @@ function telegramHandleWebhook_(request) {
   if (!expectedSecret || receivedSecret !== expectedSecret) return;
 
   var update = JSON.parse(String(request.postData && request.postData.contents || "{}"));
-  return telegramHandleUpdate_(update);
+  if (!telegramClaimUpdate_(update.update_id)) return;
+  try {
+    return telegramHandleUpdate_(update, { skipClaim: true });
+  } catch (error) {
+    // Si Telegram o Google fallan antes de responder, permitimos que el mismo
+    // update se procese nuevamente en el siguiente intento.
+    telegramReleaseUpdate_(update.update_id);
+    throw error;
+  }
 }
 
 function telegramHandleUpdate_(update, options) {
@@ -307,14 +315,26 @@ function telegramClaimUpdate_(updateId) {
   var lock = LockService.getScriptLock();
   lock.waitLock(5000);
   try {
-    var properties = PropertiesService.getScriptProperties();
-    var previousId = Number(properties.getProperty(ADMIN_CONFIG.TELEGRAM_LAST_UPDATE_ID_PROPERTY) || -1);
-    if (numericId <= previousId) return false;
-    properties.setProperty(ADMIN_CONFIG.TELEGRAM_LAST_UPDATE_ID_PROPERTY, String(numericId));
+    var cache = CacheService.getScriptCache();
+    var key = telegramUpdateCacheKey_(numericId);
+    if (cache.get(key)) return false;
+    // Apps Script admite hasta seis horas. Es suficiente para cubrir los
+    // reintentos de Telegram sin bloquear updates nuevos o fuera de orden.
+    cache.put(key, "1", 21600);
     return true;
   } finally {
     lock.releaseLock();
   }
+}
+
+function telegramReleaseUpdate_(updateId) {
+  var numericId = Number(updateId);
+  if (!Number.isFinite(numericId) || numericId < 0) return;
+  CacheService.getScriptCache().remove(telegramUpdateCacheKey_(numericId));
+}
+
+function telegramUpdateCacheKey_(updateId) {
+  return "telegram_update_" + String(updateId);
 }
 
 function telegramHelpText_() {
