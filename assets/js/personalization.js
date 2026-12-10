@@ -278,6 +278,25 @@
     </section>`;
   }
 
+  function weeklyScheduleGroups(slots) {
+    const groups = [];
+    (slots || []).forEach(slot => {
+      const start = slot.start || "—";
+      const end = slot.end || "";
+      const key = `${start}|${end}`;
+      let group = groups.find(item => item.key === key);
+      if (!group) {
+        group = { key, start, end, slots: [] };
+        groups.push(group);
+      }
+      group.slots.push(slot);
+    });
+    groups.forEach(group => group.slots.sort((first, second) =>
+      Number(first.court || 99) - Number(second.court || 99)
+    ));
+    return groups;
+  }
+
   function weeklyScheduleCardHtml(payload) {
     if (!payload || payload.active !== true || !Array.isArray(payload.cards) || !payload.cards.length) return "";
     return payload.cards.map((card, cardIndex) => `<section class="weekly-schedule-card" aria-labelledby="weeklyScheduleTitle${cardIndex}">
@@ -290,13 +309,15 @@
       ${(card.days || [{ label: "", date: card.date || "", slots: card.slots || [] }]).map(day => `<div class="weekly-schedule-day">
         <h3><span>${escapeHtml(day.label || "Programación")}</span></h3>
         <ul class="weekly-schedule-list">
-          ${(day.slots || []).map(slot => `<li class="weekly-schedule-row weekly-schedule-${escapeHtml(slot.type || "amistoso")}">
-            <span class="weekly-schedule-time">${escapeHtml(slot.start || "—")}</span>
-            <span class="weekly-schedule-match-info">
-              <span class="weekly-schedule-match">${escapeHtml(slot.label || "Sin asignar")}</span>
-              <span class="weekly-schedule-court">Cancha ${escapeHtml(slot.court || "—")}</span>
-            </span>
-            ${slot.category ? `<span class="weekly-schedule-category">${escapeHtml(slot.category)}</span>` : ""}
+          ${weeklyScheduleGroups(day.slots).map(group => `<li class="weekly-schedule-time-group">
+            <time class="weekly-schedule-time">${escapeHtml(group.start)}</time>
+            <div class="weekly-schedule-group-matches">
+              ${group.slots.map(slot => `<div class="weekly-schedule-court-row weekly-schedule-court-${escapeHtml(slot.court || "unknown")} weekly-schedule-${escapeHtml(slot.type || "amistoso")}">
+                <span class="weekly-schedule-court-badge" aria-label="Cancha ${escapeHtml(slot.court || "—")}">C${escapeHtml(slot.court || "—")}</span>
+                <span class="weekly-schedule-match">${escapeHtml(slot.label || "Sin asignar")}</span>
+                ${slot.category ? `<span class="weekly-schedule-category">${escapeHtml(slot.category)}</span>` : ""}
+              </div>`).join("")}
+            </div>
           </li>`).join("")}
         </ul>
       </div>`).join("")}

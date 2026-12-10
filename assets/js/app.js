@@ -120,7 +120,7 @@
 
   const setupGlobalRefresh = () => {
     const DATA_CACHE_PREFIX = 'openTennisDataCacheV2:';
-    const ACTIVE_CACHE_NAME = 'open-tennis-v75-desktop-dashboard';
+    const ACTIVE_CACHE_NAME = 'open-tennis-v81-schedule-groups';
     const button = document.createElement('button');
     const status = document.createElement('div');
     let refreshing = false;

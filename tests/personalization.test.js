@@ -414,16 +414,23 @@ test("la programación reúne lunes y sábado sin repetir la fecha numérica", (
     cards: [{
       title: "Programación próxima fecha",
       days: [
-        { label: "Sábado 5 de diciembre", date: "5/12/2026", slots: [{ start: "12:00", court: "1", label: "Claudio Aedo vs Ángelo Basualto", category: "A", type: "escalerilla" }] },
+        { label: "Sábado 5 de diciembre", date: "5/12/2026", slots: [
+          { start: "12:00", court: "1", label: "Claudio Aedo vs Ángelo Basualto", category: "A", type: "escalerilla" },
+          { start: "12:00", court: "2", label: "Genaro Espinoza vs Hernán Bravo", category: "B", type: "escalerilla" }
+        ] },
         { label: "Lunes 7 de diciembre", date: "7/12/2026", slots: [{ start: "20:00", court: "2", label: "Tomás Gómez vs Diego Fossa", category: "A", type: "escalerilla" }] }
       ]
     }]
   });
   assert.equal((html.match(/weekly-schedule-card/g) || []).length, 1);
+  assert.equal((html.match(/weekly-schedule-time-group/g) || []).length, 2);
+  assert.equal((html.match(/>12:00<\/time>/g) || []).length, 1);
+  assert.equal((html.match(/weekly-schedule-court-row/g) || []).length, 3);
   assert.match(html, />Programación<\/h2>/);
   assert.match(html, /Cancha 1/);
   assert.match(html, /Cancha 2/);
-  assert.doesNotMatch(html, />C1<\/span>/);
+  assert.match(html, />C1<\/span>/);
+  assert.match(html, />C2<\/span>/);
   assert.match(html, /Sábado 5 de diciembre/);
   assert.match(html, /Lunes 7 de diciembre/);
   assert.doesNotMatch(html, />5\/12\/2026</);

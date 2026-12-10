@@ -1,4 +1,4 @@
-const CACHE_NAME = 'open-tennis-v80-diego-withdrawal';
+const CACHE_NAME = 'open-tennis-v81-schedule-groups';
 
 const CORE_ASSETS = [
   './',

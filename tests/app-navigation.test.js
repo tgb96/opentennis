@@ -42,7 +42,7 @@ test("la navegación interna reemplaza la entrada base de la PWA", () => {
 test("todas las páginas públicas muestran el actualizador general", () => {
   publicPages.forEach(file => {
     const html = fs.readFileSync(path.join(__dirname, "..", file), "utf8");
-    assert.match(html, /assets\/js\/app\.js\?v=39/, file);
+    assert.match(html, /assets\/js\/app\.js\?v=40/, file);
   });
   assert.match(appSource, /id = 'appGlobalRefresh'/);
   assert.match(appSource, /Actualizar toda la aplicación/);

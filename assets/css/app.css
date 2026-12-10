@@ -2694,15 +2694,17 @@ body:not(.index-page) .app {
 .weekly-schedule-day h3 { display:flex; align-items:center; justify-content:space-between; gap:10px; margin:0; padding:7px 0 5px; border-top:1px solid rgba(255,255,255,.32); color:#fff; font-size:12px; }
 .weekly-schedule-day h3 span { font-weight:950; text-transform:uppercase; }
 .weekly-schedule-day h3 strong { flex:0 0 auto; padding:4px 7px; border:1px solid rgba(255,255,255,.46); border-radius:999px; color:#fff; font-size:9px; }
-.weekly-schedule-list { margin:0; padding:0; list-style:none; }
-.weekly-schedule-row { display:grid; grid-template-columns:48px minmax(0,1fr) auto; align-items:center; gap:9px; min-height:42px; padding:7px 0; border-top:1px solid rgba(255,255,255,.27); }
-.weekly-schedule-row:first-child { border-top:0; }
-.weekly-schedule-time,.weekly-schedule-category { font-size:11px; font-weight:950; white-space:nowrap; }
-.weekly-schedule-category { display:grid; min-height:25px; place-items:center; border:1px solid rgba(255,255,255,.75); border-radius:999px; }
-.weekly-schedule-category { min-width:25px; padding:0 6px; }
-.weekly-schedule-match-info { display:grid; min-width:0; gap:2px; }
+.weekly-schedule-list { display:grid; gap:8px; margin:3px 0 0; padding:0; list-style:none; }
+.weekly-schedule-time-group { display:grid; grid-template-columns:58px minmax(0,1fr); overflow:hidden; border-radius:13px; background:rgba(73,16,7,.23); }
+.weekly-schedule-time { display:grid; min-height:48px; place-items:center; color:#fff; background:#0b4435; font-size:11px; font-weight:950; font-variant-numeric:tabular-nums; white-space:nowrap; }
+.weekly-schedule-group-matches { padding:3px 9px; }
+.weekly-schedule-court-row { display:grid; grid-template-columns:30px minmax(0,1fr) auto; align-items:center; gap:7px; min-height:42px; }
+.weekly-schedule-court-row + .weekly-schedule-court-row { border-top:1px solid rgba(255,255,255,.2); }
+.weekly-schedule-court-badge { display:grid; width:27px; height:27px; place-items:center; border-radius:8px; color:#fff; background:rgba(255,255,255,.16); font-size:10px; font-weight:950; }
+.weekly-schedule-court-1 .weekly-schedule-court-badge { background:#0b4435; }
+.weekly-schedule-court-2 .weekly-schedule-court-badge { background:#7a4b12; }
+.weekly-schedule-category { display:grid; min-width:25px; min-height:25px; padding:0 6px; place-items:center; border:1px solid rgba(255,255,255,.75); border-radius:999px; font-size:11px; font-weight:950; white-space:nowrap; }
 .weekly-schedule-match { min-width:0; color:#fff; font-size:12px; font-weight:800; line-height:1.2; }
-.weekly-schedule-court { color:#ffe0c5; font-size:10px; font-weight:900; line-height:1.15; }
 .weekly-schedule-amistoso .weekly-schedule-match { color:#ffe7d2; }
 .home-rules-shortcut { display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:center; gap:11px; min-height:58px; margin-top:12px; padding:10px 13px; border:1px solid #d8d0bf; border-radius:16px; color:#174d3a; background:#f7f2e8; box-shadow:0 7px 18px rgba(11,47,37,.07); text-decoration:none; }
 .home-rules-shortcut:hover,.home-rules-shortcut:focus-visible { border-color:#c99772; background:#fff8ee; }
