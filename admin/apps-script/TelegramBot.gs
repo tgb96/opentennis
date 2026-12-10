@@ -901,6 +901,34 @@ function telegramSendCurrentSchedule_(chatId) {
   return telegramSendMessage_(chatId, lines.join("\n"));
 }
 
+function telegramReclassifyCurrentSchedule() {
+  var properties = PropertiesService.getScriptProperties();
+  var raw = properties.getProperty(ADMIN_CONFIG.TELEGRAM_LIVE_SCHEDULE_PROPERTY);
+  if (!raw) throw new Error("Todavía no hay una programación semanal guardada.");
+  var schedule = JSON.parse(raw);
+  var dashboard = adminGetDashboard_();
+  var matches = dashboard.matches || [];
+  var updated = 0;
+  schedule.slots = (schedule.slots || []).map(function(slot) {
+    if (slot.type !== "amistoso") return slot;
+    var assignment = telegramScheduleAssignment_(slot.label, matches);
+    if (assignment.type !== "escalerilla") return slot;
+    updated++;
+    return Object.assign({}, slot, {
+      type: assignment.type,
+      label: assignment.label,
+      player1: assignment.player1 || "",
+      player2: assignment.player2 || "",
+      matchId: assignment.matchId || "",
+      category: assignment.category || ""
+    });
+  });
+  schedule.updatedAt = new Date().toISOString();
+  properties.setProperty(ADMIN_CONFIG.TELEGRAM_LIVE_SCHEDULE_PROPERTY, JSON.stringify(schedule));
+  Logger.log("Programación reclasificada: " + updated + " bloque(s) corregido(s).");
+  return { updated: updated, slots: schedule.slots.length };
+}
+
 function telegramWeeklyScheduleApiResponse_() {
   var raw = PropertiesService.getScriptProperties().getProperty(ADMIN_CONFIG.TELEGRAM_LIVE_SCHEDULE_PROPERTY);
   var schedule = raw ? JSON.parse(raw) : { week: "", updatedAt: "", slots: [] };

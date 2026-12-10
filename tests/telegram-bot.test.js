@@ -373,6 +373,35 @@ Horario 20:00 a 22:00
   assert.equal(parsed.slots.find(slot => slot.matchId === "c-hernan-cesar").end, "22:00");
 });
 
+test("reclasifica los tres bloques ya guardados sin alterar el amistoso real", () => {
+  const schedule = {
+    week: "13",
+    slots: [
+      { type: "amistoso", label: "Juan M - Hernán Medel (E)", date: "12/12/2026", start: "19:00", end: "20:30", court: "1" },
+      { type: "amistoso", label: "Hernán Medel - invitado", date: "12/12/2026", start: "20:30", end: "22:00", court: "2" },
+      { type: "amistoso", label: "javier-daniel ( es )", date: "14/12/2026", start: "20:00", end: "22:00", court: "1" },
+      { type: "amistoso", label: "Hernan Medel - cesar (es)", date: "14/12/2026", start: "20:00", end: "22:00", court: "2" }
+    ]
+  };
+  const properties = new Map([["TELEGRAM_LIVE_SCHEDULE", JSON.stringify(schedule)]]);
+  const context = createContext({
+    PropertiesService: {
+      getScriptProperties: () => ({
+        getProperty: key => properties.get(key) || null,
+        setProperty: (key, value) => properties.set(key, value)
+      })
+    },
+    Logger: { log() {} }
+  });
+  context.adminGetDashboard_ = () => ({ matches });
+  const result = context.telegramReclassifyCurrentSchedule();
+  const saved = JSON.parse(properties.get("TELEGRAM_LIVE_SCHEDULE"));
+  assert.equal(result.updated, 3);
+  assert.equal(saved.slots.filter(slot => slot.type === "escalerilla").length, 3);
+  assert.equal(saved.slots.filter(slot => slot.type === "amistoso").length, 1);
+  assert.equal(saved.slots.find(slot => slot.type === "amistoso").label, "Hernán Medel - invitado");
+});
+
 test("responde con el motivo cuando un mensaje no se puede interpretar", () => {
   const sent = [];
   const context = createContext({
