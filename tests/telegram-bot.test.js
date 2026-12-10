@@ -373,7 +373,7 @@ Horario 20:00 a 22:00
   assert.equal(parsed.slots.find(slot => slot.matchId === "c-hernan-cesar").end, "22:00");
 });
 
-test("reclasifica los tres bloques ya guardados sin alterar el amistoso real", () => {
+test("reclasifica los tres bloques guardados o pendientes sin alterar el amistoso real", () => {
   const schedule = {
     week: "13",
     slots: [
@@ -383,12 +383,20 @@ test("reclasifica los tres bloques ya guardados sin alterar el amistoso real", (
       { type: "amistoso", label: "Hernan Medel - cesar (es)", date: "14/12/2026", start: "20:00", end: "22:00", court: "2" }
     ]
   };
-  const properties = new Map([["TELEGRAM_LIVE_SCHEDULE", JSON.stringify(schedule)]]);
+  const pendingSchedule = Object.assign({
+    kind: "schedule",
+    counts: { amistoso: 4 }
+  }, schedule);
+  const properties = new Map([
+    ["TELEGRAM_LIVE_SCHEDULE", JSON.stringify(schedule)],
+    ["TELEGRAM_PENDING_8824395869", JSON.stringify(pendingSchedule)]
+  ]);
   const context = createContext({
     PropertiesService: {
       getScriptProperties: () => ({
         getProperty: key => properties.get(key) || null,
-        setProperty: (key, value) => properties.set(key, value)
+        setProperty: (key, value) => properties.set(key, value),
+        getProperties: () => Object.fromEntries(properties)
       })
     },
     Logger: { log() {} }
@@ -396,10 +404,16 @@ test("reclasifica los tres bloques ya guardados sin alterar el amistoso real", (
   context.adminGetDashboard_ = () => ({ matches });
   const result = context.telegramReclassifyCurrentSchedule();
   const saved = JSON.parse(properties.get("TELEGRAM_LIVE_SCHEDULE"));
+  const pending = JSON.parse(properties.get("TELEGRAM_PENDING_8824395869"));
   assert.equal(result.updated, 3);
+  assert.equal(result.pendingUpdated, 3);
+  assert.equal(result.pendingPreviews, 1);
   assert.equal(saved.slots.filter(slot => slot.type === "escalerilla").length, 3);
   assert.equal(saved.slots.filter(slot => slot.type === "amistoso").length, 1);
   assert.equal(saved.slots.find(slot => slot.type === "amistoso").label, "Hernán Medel - invitado");
+  assert.equal(pending.counts.escalerilla, 3);
+  assert.equal(pending.counts.amistoso, 1);
+  assert.equal(pending.slots.find(slot => slot.type === "amistoso").label, "Hernán Medel - invitado");
 });
 
 test("responde con el motivo cuando un mensaje no se puede interpretar", () => {

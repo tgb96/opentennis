@@ -903,13 +903,56 @@ function telegramSendCurrentSchedule_(chatId) {
 
 function telegramReclassifyCurrentSchedule() {
   var properties = PropertiesService.getScriptProperties();
-  var raw = properties.getProperty(ADMIN_CONFIG.TELEGRAM_LIVE_SCHEDULE_PROPERTY);
-  if (!raw) throw new Error("Todavía no hay una programación semanal guardada.");
-  var schedule = JSON.parse(raw);
   var dashboard = adminGetDashboard_();
   var matches = dashboard.matches || [];
   var updated = 0;
-  schedule.slots = (schedule.slots || []).map(function(slot) {
+  var pendingUpdated = 0;
+  var pendingPreviews = 0;
+  var raw = properties.getProperty(ADMIN_CONFIG.TELEGRAM_LIVE_SCHEDULE_PROPERTY);
+  var schedule = raw ? JSON.parse(raw) : null;
+  if (schedule) {
+    var liveResult = telegramReclassifyScheduleSlots_(schedule.slots, matches);
+    schedule.slots = liveResult.slots;
+    updated += liveResult.updated;
+    schedule.updatedAt = new Date().toISOString();
+    properties.setProperty(ADMIN_CONFIG.TELEGRAM_LIVE_SCHEDULE_PROPERTY, JSON.stringify(schedule));
+  }
+
+  var allProperties = properties.getProperties();
+  Object.keys(allProperties).forEach(function(key) {
+    if (key.indexOf(ADMIN_CONFIG.TELEGRAM_PENDING_PREFIX) !== 0) return;
+    var pending;
+    try { pending = JSON.parse(allProperties[key]); }
+    catch (error) { return; }
+    if (!pending || pending.kind !== "schedule") return;
+    var pendingResult = telegramReclassifyScheduleSlots_(pending.slots, matches);
+    if (!pendingResult.updated) return;
+    pending.slots = pendingResult.slots;
+    pending.counts = pending.slots.reduce(function(result, slot) {
+      result[slot.type] = (result[slot.type] || 0) + 1;
+      return result;
+    }, {});
+    properties.setProperty(key, JSON.stringify(pending));
+    pendingUpdated += pendingResult.updated;
+    pendingPreviews++;
+  });
+
+  if (!schedule && !pendingPreviews) throw new Error("No hay una programación guardada ni una vista previa pendiente.");
+  Logger.log(
+    "Programación reclasificada: " + updated + " bloque(s) publicados y " +
+    pendingUpdated + " bloque(s) en " + pendingPreviews + " vista(s) previa(s)."
+  );
+  return {
+    updated: updated,
+    pendingUpdated: pendingUpdated,
+    pendingPreviews: pendingPreviews,
+    slots: schedule ? (schedule.slots || []).length : 0
+  };
+}
+
+function telegramReclassifyScheduleSlots_(slots, matches) {
+  var updated = 0;
+  var classified = (slots || []).map(function(slot) {
     if (slot.type !== "amistoso") return slot;
     var assignment = telegramScheduleAssignment_(slot.label, matches);
     if (assignment.type !== "escalerilla") return slot;
@@ -923,10 +966,7 @@ function telegramReclassifyCurrentSchedule() {
       category: assignment.category || ""
     });
   });
-  schedule.updatedAt = new Date().toISOString();
-  properties.setProperty(ADMIN_CONFIG.TELEGRAM_LIVE_SCHEDULE_PROPERTY, JSON.stringify(schedule));
-  Logger.log("Programación reclasificada: " + updated + " bloque(s) corregido(s).");
-  return { updated: updated, slots: schedule.slots.length };
+  return { updated: updated, slots: classified };
 }
 
 function telegramWeeklyScheduleApiResponse_() {
