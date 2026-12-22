@@ -1,4 +1,4 @@
-const CACHE_NAME = 'open-tennis-v83-desktop-personal-panel';
+const CACHE_NAME = 'open-tennis-v84-desktop-personal-panel';
 
 const CORE_ASSETS = [
   './',

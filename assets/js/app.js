@@ -120,7 +120,7 @@
 
   const setupGlobalRefresh = () => {
     const DATA_CACHE_PREFIX = 'openTennisDataCacheV2:';
-    const ACTIVE_CACHE_NAME = 'open-tennis-v83-desktop-personal-panel';
+    const ACTIVE_CACHE_NAME = 'open-tennis-v84-desktop-personal-panel';
     const button = document.createElement('button');
     const status = document.createElement('div');
     let refreshing = false;
