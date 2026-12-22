@@ -4,7 +4,7 @@
   const setupDesktopShell = () => {
     const stylesheet = document.createElement('link');
     stylesheet.rel = 'stylesheet';
-    stylesheet.href = 'assets/css/desktop.css?v=4';
+    stylesheet.href = 'assets/css/desktop.css?v=5';
     document.head.appendChild(stylesheet);
 
     const file = (location.pathname.split('/').pop() || 'index.html').toLowerCase();

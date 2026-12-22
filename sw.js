@@ -1,4 +1,4 @@
-const CACHE_NAME = 'open-tennis-v81-schedule-groups';
+const CACHE_NAME = 'open-tennis-v82-desktop-home-columns';
 
 const CORE_ASSETS = [
   './',

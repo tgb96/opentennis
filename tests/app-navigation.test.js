@@ -51,13 +51,20 @@ test("todas las páginas públicas muestran el actualizador general", () => {
 test("la versión de computador usa navegación lateral sin cambiar la navegación móvil", () => {
   assert.match(appSource, /id = 'appDesktopSidebar'/);
   assert.match(appSource, /className = 'desktop-sidebar'/);
-  assert.match(appSource, /assets\/css\/desktop\.css\?v=4/);
+  assert.match(appSource, /assets\/css\/desktop\.css\?v=5/);
   assert.match(desktopCssSource, /@media \(min-width: 1050px\)/);
   assert.match(desktopCssSource, /grid-template-columns:minmax\(0,1fr\) !important/);
   assert.match(desktopCssSource, /> \.v5-hero-card \{ display:none !important; \}/);
   assert.match(desktopCssSource, /grid-template-columns:145px minmax\(460px,\.92fr\) minmax\(350px,\.72fr\)/);
   assert.match(desktopCssSource, /#appBottomNav\.app-bottom-nav \{ display:none !important; \}/);
   assert.match(desktopCssSource, /@media \(max-width: 1049px\)/);
+});
+
+test("Inicio alinea programación y resumen personal en dos columnas de escritorio", () => {
+  assert.match(desktopCssSource, /\.round-results-slot \{ grid-column:1 !important; grid-row:1 !important;/);
+  assert.match(desktopCssSource, /#myOpenTennisContent > \.season-card \{ grid-column:2 !important; grid-row:1 !important;/);
+  assert.match(desktopCssSource, /:not\(:has\(\.round-results-slot > \*\)\)/);
+  assert.doesNotMatch(desktopCssSource, /:not\(:has\(\.round-results-card\)\)/);
 });
 
 test("Tablas crea categorías laterales y una ficha fija del jugador en computador", () => {
