@@ -816,19 +816,21 @@
         content.innerHTML = `
           ${seasonHtml}
           ${eventView.featuredHtml}
-          <article class="next-match-card">
-            <span class="personal-kicker">${next ? "Tu próximo partido" : "Tu calendario"}</span>
-            <h2>${next ? escapeHtml(personalGivenName(player)) + " vs " + escapeHtml(nextRival) : "No hay una próxima fecha confirmada"}</h2>
-            <p>${next ? `Semana ${escapeHtml(next.week)} · ${escapeHtml(next.date)} · Cancha ${escapeHtml(next.court)}${turnTimeLabel(next.turn) ? ` · ${escapeHtml(turnTimeLabel(next.turn))}` : ""}` : "Puedes revisar tus partidos pendientes."}</p>
-            ${next ? headToHeadHtml(player, nextRival, headToHead) : ""}
-            <div class="personal-actions">
-              <a href="${matchesPage}?jugador=${playerParam}&vista=mine">Ver mis partidos</a>
-            </div>
-          </article>
-          <div class="home-personal-grid home-personal-flow">
+          <div class="home-desktop-secondary">
+            <article class="next-match-card">
+              <span class="personal-kicker">${next ? "Tu próximo partido" : "Tu calendario"}</span>
+              <h2>${next ? escapeHtml(personalGivenName(player)) + " vs " + escapeHtml(nextRival) : "No hay una próxima fecha confirmada"}</h2>
+              <p>${next ? `Semana ${escapeHtml(next.week)} · ${escapeHtml(next.date)} · Cancha ${escapeHtml(next.court)}${turnTimeLabel(next.turn) ? ` · ${escapeHtml(turnTimeLabel(next.turn))}` : ""}` : "Puedes revisar tus partidos pendientes."}</p>
+              ${next ? headToHeadHtml(player, nextRival, headToHead) : ""}
+              <div class="personal-actions">
+                <a href="${matchesPage}?jugador=${playerParam}&vista=mine">Ver mis partidos</a>
+              </div>
+            </article>
             ${pendingHtml}
             ${withdrawalHtml}
             ${headToHeadExplorer}
+          </div>
+          <div class="home-personal-grid home-personal-flow">
             ${rulesShortcutHtml()}
             ${adminAccessHtml(player)}
           </div>

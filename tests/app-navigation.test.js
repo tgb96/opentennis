@@ -42,7 +42,7 @@ test("la navegación interna reemplaza la entrada base de la PWA", () => {
 test("todas las páginas públicas muestran el actualizador general", () => {
   publicPages.forEach(file => {
     const html = fs.readFileSync(path.join(__dirname, "..", file), "utf8");
-    assert.match(html, /assets\/js\/app\.js\?v=40/, file);
+    assert.match(html, /assets\/js\/app\.js\?v=41/, file);
   });
   assert.match(appSource, /id = 'appGlobalRefresh'/);
   assert.match(appSource, /Actualizar toda la aplicación/);
@@ -51,7 +51,7 @@ test("todas las páginas públicas muestran el actualizador general", () => {
 test("la versión de computador usa navegación lateral sin cambiar la navegación móvil", () => {
   assert.match(appSource, /id = 'appDesktopSidebar'/);
   assert.match(appSource, /className = 'desktop-sidebar'/);
-  assert.match(appSource, /assets\/css\/desktop\.css\?v=5/);
+  assert.match(appSource, /assets\/css\/desktop\.css\?v=6/);
   assert.match(desktopCssSource, /@media \(min-width: 1050px\)/);
   assert.match(desktopCssSource, /grid-template-columns:minmax\(0,1fr\) !important/);
   assert.match(desktopCssSource, /> \.v5-hero-card \{ display:none !important; \}/);
@@ -60,9 +60,10 @@ test("la versión de computador usa navegación lateral sin cambiar la navegaci�
   assert.match(desktopCssSource, /@media \(max-width: 1049px\)/);
 });
 
-test("Inicio alinea programación y resumen personal en dos columnas de escritorio", () => {
-  assert.match(desktopCssSource, /\.round-results-slot \{ grid-column:1 !important; grid-row:1 !important;/);
-  assert.match(desktopCssSource, /#myOpenTennisContent > \.season-card \{ grid-column:2 !important; grid-row:1 !important;/);
+test("Inicio usa un resumen horizontal y dos columnas independientes en escritorio", () => {
+  assert.match(desktopCssSource, /\.round-results-slot \{ grid-column:1 !important; grid-row:3 !important;/);
+  assert.match(desktopCssSource, /#myOpenTennisContent > \.season-card \{ grid-column:1\/-1 !important; grid-row:2 !important;/);
+  assert.match(desktopCssSource, /\.home-desktop-secondary \{ grid-column:2 !important; grid-row:3 !important;/);
   assert.match(desktopCssSource, /:not\(:has\(\.round-results-slot > \*\)\)/);
   assert.doesNotMatch(desktopCssSource, /:not\(:has\(\.round-results-card\)\)/);
 });

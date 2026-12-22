@@ -34,32 +34,34 @@
   body .app-global-refresh span { position:absolute !important; width:1px !important; height:1px !important; overflow:hidden !important; clip:rect(0 0 0 0) !important; }
   body .app-refresh-status { top:82px !important; right:clamp(28px,3.2vw,54px) !important; }
 
-  /* Inicio: cabecera institucional compacta y tablero personal de ancho completo. */
+  /* Inicio: panel personal claro con dos columnas independientes. */
   body.index-page .v6-home-main,body.index-page .v5-home-main { width:100% !important; max-width:none !important; min-height:100vh !important; margin:0 !important; padding:30px clamp(28px,3.2vw,54px) 56px !important; display:grid !important; grid-template-columns:minmax(0,1fr) !important; grid-template-rows:auto auto !important; align-items:start !important; gap:18px !important; overflow:visible !important; }
   body.index-page .desktop-page-header { grid-column:1 !important; grid-row:1 !important; }
   body.index-page .v6-home-main > .v5-hero-card { display:none !important; }
-  body.index-page .my-open-tennis { grid-column:1 !important; grid-row:2 !important; width:100% !important; max-width:none !important; margin:0 !important; padding:24px !important; border-radius:22px !important; display:grid !important; grid-template-columns:repeat(2,minmax(0,1fr)) !important; gap:14px !important; align-items:start !important; }
+  body.index-page .my-open-tennis { grid-column:1 !important; grid-row:2 !important; width:100% !important; max-width:none !important; margin:0 !important; padding:24px !important; border:1px solid rgba(224,207,183,.72) !important; border-radius:22px !important; display:grid !important; grid-template-columns:minmax(0,1.08fr) minmax(420px,.92fr) !important; gap:16px 18px !important; align-items:start !important; background:rgba(255,253,248,.92) !important; box-shadow:0 18px 48px rgba(82,47,21,.09) !important; }
   body.index-page .v5-install-card { display:none !important; }
   body.index-page .home-brand { display:none !important; }
   body.index-page .season-metrics { grid-template-columns:repeat(4,minmax(0,1fr)) !important; }
-  body.index-page .round-results-slot { grid-column:1 !important; grid-row:1 !important; min-width:0 !important; height:auto !important; }
+  body.index-page .round-results-slot { grid-column:1 !important; grid-row:3 !important; min-width:0 !important; height:auto !important; }
   body.index-page .round-results-slot:empty { display:none !important; }
   body.index-page .round-results-card { height:100% !important; margin:0 !important; }
   body.index-page .weekly-schedule-card { margin:0 0 12px !important; }
-  body.index-page .personal-heading { grid-column:2 !important; grid-row:1 !important; align-self:start !important; justify-content:flex-end !important; margin:0 !important; z-index:2 !important; }
+  body.index-page .personal-heading { grid-column:1/-1 !important; grid-row:1 !important; align-self:start !important; justify-content:flex-end !important; margin:0 !important; z-index:2 !important; }
   body.index-page #myOpenTennisContent { display:contents !important; }
-  body.index-page #myOpenTennisContent > .season-card { grid-column:2 !important; grid-row:1 !important; align-self:start !important; margin:54px 0 0 !important; }
-  body.index-page #myOpenTennisContent > .club-event-card { grid-column:1/-1 !important; }
-  body.index-page #myOpenTennisContent > .next-match-card { grid-column:1 !important; grid-row:2 !important; height:auto !important; min-height:0 !important; padding:18px !important; }
-  body.index-page .home-personal-grid.home-personal-flow { display:contents !important; }
-  body.index-page .pending-card { grid-column:2 !important; grid-row:2 !important; height:auto !important; min-height:0 !important; }
-  body.index-page .head-to-head-card,body.index-page .home-withdrawal-card,body.index-page .home-rules-in-profile,body.index-page .home-admin-card { grid-column:1/-1 !important; }
-  body.index-page .head-to-head-card { grid-row:3 !important; }
-  body.index-page .home-withdrawal-card { grid-row:4 !important; }
-  body.index-page .home-rules-in-profile { grid-row:5 !important; }
-  body.index-page .home-admin-card { grid-row:6 !important; }
-  body.index-page .my-open-tennis:not(:has(.round-results-slot > *)) .personal-heading { grid-column:1/-1 !important; }
-  body.index-page .my-open-tennis:not(:has(.round-results-slot > *)) #myOpenTennisContent > .season-card { grid-column:1/-1 !important; }
+  body.index-page #myOpenTennisContent > .season-card { grid-column:1/-1 !important; grid-row:2 !important; align-self:start !important; margin:0 !important; padding:18px !important; border-color:#ded2c2 !important; background:#fffdf8 !important; }
+  body.index-page #myOpenTennisContent > .club-event-card { grid-column:1/-1 !important; grid-row:3 !important; }
+  body.index-page .home-desktop-secondary { grid-column:2 !important; grid-row:3 !important; min-width:0 !important; display:grid !important; gap:14px !important; align-content:start !important; }
+  body.index-page .home-desktop-secondary > * { min-width:0 !important; margin:0 !important; }
+  body.index-page .home-desktop-secondary .next-match-card { height:auto !important; min-height:0 !important; padding:18px !important; }
+  body.index-page .home-desktop-secondary .pending-card { height:auto !important; min-height:0 !important; }
+  body.index-page .home-desktop-secondary .head-to-head-card { padding:18px !important; }
+  body.index-page .home-personal-grid.home-personal-flow { grid-column:1/-1 !important; grid-row:4 !important; display:grid !important; grid-template-columns:repeat(2,minmax(0,1fr)) !important; gap:14px !important; }
+  body.index-page .home-personal-grid.home-personal-flow > * { min-width:0 !important; margin:0 !important; }
+  body.index-page .home-admin-card:last-child:nth-child(odd) { grid-column:1/-1 !important; }
+  body.index-page .my-open-tennis:has(#myOpenTennisContent > .club-event-card) .round-results-slot,body.index-page .my-open-tennis:has(#myOpenTennisContent > .club-event-card) .home-desktop-secondary { grid-row:4 !important; }
+  body.index-page .my-open-tennis:has(#myOpenTennisContent > .club-event-card) .home-personal-grid.home-personal-flow { grid-row:5 !important; }
+  body.index-page .my-open-tennis:not(:has(.round-results-slot > *)) .home-desktop-secondary { grid-column:1/-1 !important; grid-template-columns:repeat(2,minmax(0,1fr)) !important; }
+  body.index-page .my-open-tennis:not(:has(.round-results-slot > *)) .home-desktop-secondary .head-to-head-card { grid-column:1/-1 !important; }
   body.index-page .app-global-refresh { position:absolute !important; }
 
   /* Partidos: controles horizontales y superficies de trabajo anchas. */

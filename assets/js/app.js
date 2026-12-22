@@ -4,7 +4,7 @@
   const setupDesktopShell = () => {
     const stylesheet = document.createElement('link');
     stylesheet.rel = 'stylesheet';
-    stylesheet.href = 'assets/css/desktop.css?v=5';
+    stylesheet.href = 'assets/css/desktop.css?v=6';
     document.head.appendChild(stylesheet);
 
     const file = (location.pathname.split('/').pop() || 'index.html').toLowerCase();
@@ -120,7 +120,7 @@
 
   const setupGlobalRefresh = () => {
     const DATA_CACHE_PREFIX = 'openTennisDataCacheV2:';
-    const ACTIVE_CACHE_NAME = 'open-tennis-v81-schedule-groups';
+    const ACTIVE_CACHE_NAME = 'open-tennis-v83-desktop-personal-panel';
     const button = document.createElement('button');
     const status = document.createElement('div');
     let refreshing = false;
