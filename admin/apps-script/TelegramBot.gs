@@ -830,8 +830,9 @@ function telegramScheduleAssignment_(rawValue, matches) {
   if (!value) return { type: "sin_asignar", label: "Sin asignar" };
   if (adminNormalizeText_(value) === "libre") return { type: "libre", label: "Libre" };
 
-  var explicitLadder = /\(\s*(?:e|es|escalerilla)\s*\)/i.test(value);
-  var clean = value.replace(/\(\s*(?:e|es|escalerilla)\s*\)/ig, "").trim();
+  var ladderMarker = telegramScheduleLadderMarker_(value);
+  var explicitLadder = ladderMarker.explicit;
+  var clean = ladderMarker.clean;
   var parts = clean.split(/\s+vs\.?\s+|\s*\/\s*|\s*-\s*/i).map(function(part) { return part.trim(); }).filter(Boolean);
   if (parts.length < 2) return { type: "amistoso", label: value, player1: value };
   try {
@@ -860,6 +861,17 @@ function telegramScheduleAssignment_(rawValue, matches) {
     }
     return { type: "amistoso", label: value, player1: parts[0], player2: parts[1] };
   }
+}
+
+function telegramScheduleLadderMarker_(rawValue) {
+  var value = String(rawValue || "").trim();
+  var wrappedMarker = /[\(\[]\s*(?:e|es|esc\.?|esca|escal|escalera|escalerilla)\s*[\)\]]/i;
+  var wrappedMarkers = /[\(\[]\s*(?:e|es|esc\.?|esca|escal|escalera|escalerilla)\s*[\)\]]/ig;
+  var trailingMarker = /\s+(?:esc\.?|esca|escal|escalera|escalerilla)\s*$/i;
+  return {
+    explicit: wrappedMarker.test(value) || trailingMarker.test(value),
+    clean: value.replace(wrappedMarkers, " ").replace(trailingMarker, " ").replace(/\s+/g, " ").trim()
+  };
 }
 
 function telegramMergeScheduleSlots_(slots) {

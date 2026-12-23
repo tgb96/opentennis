@@ -107,6 +107,7 @@ const matches = [
   { matchId: "b-oscar-hernan", week: "16", date: "28/11/2026", category: "B", player1: "Hernán Bravo", player2: "Oscar Morales", status: "programado", scheduleType: "oficial" },
   { matchId: "c-juan-hernan", week: "15", date: "14/11/2026", category: "C", player1: "Juan Muñoz", player2: "Hernán Medel", status: "por_coordinar", scheduleType: "oficial" },
   { matchId: "b-javier-daniel", week: "13", date: "31/10/2026", category: "B", player1: "Javier González", player2: "Daniel Vega", status: "por_coordinar", scheduleType: "oficial" },
+  { matchId: "b-jaime-hernan", week: "7", date: "04/07/2026", category: "B", player1: "Hernán Bravo", player2: "Jaime Valdebenito", status: "por_coordinar", scheduleType: "oficial" },
   { matchId: "c-hernan-cesar", week: "12", date: "24/10/2026", category: "C", player1: "Hernán Medel", player2: "César Maturana", status: "por_coordinar", scheduleType: "oficial" }
 ];
 
@@ -371,6 +372,30 @@ Horario 20:00 a 22:00
   assert.equal(parsed.slots.find(slot => slot.matchId === "c-juan-hernan").label, "Juan Muñoz vs Hernán Medel");
   assert.equal(parsed.slots.find(slot => slot.matchId === "b-javier-daniel").end, "22:00");
   assert.equal(parsed.slots.find(slot => slot.matchId === "c-hernan-cesar").end, "22:00");
+});
+
+test("acepta variantes habituales de la marca de escalerilla", () => {
+  const context = createContext();
+  const variants = [
+    "Jaime / Hernán (e)",
+    "Jaime / Hernán (ES)",
+    "Jaime / Hernán (esc)",
+    "Jaime / Hernán (ESC.)",
+    "Jaime / Hernán [esc]",
+    "Jaime / Hernán (esca)",
+    "Jaime / Hernán (escal)",
+    "Jaime / Hernán (escalera)",
+    "Jaime / Hernán (escalerilla)",
+    "Jaime / Hernán ESC",
+    "Jaime / Hernán escalerilla",
+    "Jaime Valdebenito / Hernan Bravo (esc)"
+  ];
+  variants.forEach(value => {
+    const assignment = context.telegramScheduleAssignment_(value, matches);
+    assert.equal(assignment.type, "escalerilla", value);
+    assert.equal(assignment.matchId, "b-jaime-hernan", value);
+    assert.equal(assignment.label, "Hernán Bravo vs Jaime Valdebenito", value);
+  });
 });
 
 test("reclasifica los tres bloques guardados o pendientes sin alterar el amistoso real", () => {
