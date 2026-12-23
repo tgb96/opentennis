@@ -390,7 +390,8 @@ test("acepta variantes habituales de la marca de escalerilla", () => {
     "Jaime / Hernán (escalerilla)",
     "Jaime / Hernán ESC",
     "Jaime / Hernán escalerilla",
-    "Jaime Valdebenito / Hernan Bravo (esc)"
+    "Jaime Valdebenito / Hernan Bravo (esc)",
+    "Jaime /Hernan (esc)"
   ];
   variants.forEach(value => {
     const assignment = context.telegramScheduleAssignment_(value, matches);
@@ -485,6 +486,41 @@ test("reclasifica los tres bloques guardados o pendientes sin alterar el amistos
   assert.equal(pending.counts.escalerilla, 3);
   assert.equal(pending.counts.amistoso, 1);
   assert.equal(pending.slots.find(slot => slot.type === "amistoso").label, "Hernán Medel - invitado");
+});
+
+test("programacion vuelve a contrastar una clasificación antigua antes de mostrarla", () => {
+  const schedule = {
+    week: "16",
+    slots: [
+      { type: "amistoso", label: "Jaime /Hernan (esc)", date: "28/12/2026", start: "20:00", end: "22:00", court: "1" }
+    ]
+  };
+  const properties = new Map([["TELEGRAM_LIVE_SCHEDULE", JSON.stringify(schedule)]]);
+  const sent = [];
+  const context = createContext({
+    PropertiesService: {
+      getScriptProperties: () => ({
+        getProperty: key => properties.get(key) || null,
+        setProperty: (key, value) => properties.set(key, value)
+      })
+    }
+  });
+  context.adminGetDashboard_ = () => ({ matches });
+  context.telegramSendMessage_ = (chatId, text) => sent.push({ chatId, text });
+
+  context.telegramSendCurrentSchedule_("8824395869");
+
+  const saved = JSON.parse(properties.get("TELEGRAM_LIVE_SCHEDULE"));
+  assert.equal(saved.slots[0].type, "escalerilla");
+  assert.equal(saved.slots[0].matchId, "b-jaime-hernan");
+  assert.match(sent[0].text, /Hernán Bravo vs Jaime Valdebenito/);
+  assert.doesNotMatch(sent[0].text, /AMISTOSOS \/ USO DEL CLUB/);
+});
+
+test("una marca de escalerilla no identificada queda advertida y no como amistoso", () => {
+  const context = createContext();
+  const assignment = context.telegramScheduleAssignment_("Jugador desconocido / Otro (esc)", matches);
+  assert.equal(assignment.type, "sin_asignar");
 });
 
 test("responde con el motivo cuando un mensaje no se puede interpretar", () => {
