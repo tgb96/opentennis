@@ -108,6 +108,8 @@ const matches = [
   { matchId: "c-juan-hernan", week: "15", date: "14/11/2026", category: "C", player1: "Juan Muñoz", player2: "Hernán Medel", status: "por_coordinar", scheduleType: "oficial" },
   { matchId: "b-javier-daniel", week: "13", date: "31/10/2026", category: "B", player1: "Javier González", player2: "Daniel Vega", status: "por_coordinar", scheduleType: "oficial" },
   { matchId: "b-jaime-hernan", week: "7", date: "04/07/2026", category: "B", player1: "Hernán Bravo", player2: "Jaime Valdebenito", status: "por_coordinar", scheduleType: "oficial" },
+  { matchId: "b-hernan-gonzalo", week: "11", date: "17/10/2026", category: "B", player1: "Gonzalo Barros", player2: "Hernán Bravo", status: "por_coordinar", scheduleType: "oficial" },
+  { matchId: "c-constanza-mauricio", week: "15", date: "14/11/2026", category: "C", player1: "Mauricio Bustamante", player2: "Constanza Núñez", status: "por_coordinar", scheduleType: "oficial" },
   { matchId: "c-hernan-cesar", week: "12", date: "24/10/2026", category: "C", player1: "Hernán Medel", player2: "César Maturana", status: "por_coordinar", scheduleType: "oficial" }
 ];
 
@@ -396,6 +398,50 @@ test("acepta variantes habituales de la marca de escalerilla", () => {
     assert.equal(assignment.matchId, "b-jaime-hernan", value);
     assert.equal(assignment.label, "Hernán Bravo vs Jaime Valdebenito", value);
   });
+});
+
+test("reconoce una jornada extraordinaria con la fecha en una línea separada", () => {
+  const context = createContext();
+  const parsed = context.telegramParseSchedule_(`JORNADA EXTRAORDINARIA 🎾
+
+Horarios disponibles mañana martes para recuperar partidos de escalerilla.
+
+Solicitud de canchas
+
+MARTES 22 DE DICIEMBRE
+
+Horario: 18:00 a 22:00
+
+⏰ 18:00 - 20:00
+
+* Cancha 1: Constanza vs Mauricio (e)
+* Cancha 2:
+
+⏰ 20:00 - 22:00
+* Cancha 1: Hernán - Gonzalo
+* Cancha 2: Hernan Medel - invitado`, matches);
+
+  assert.equal(parsed.extraordinary, true);
+  assert.deepEqual(Array.from(parsed.dates), ["22/12/2026"]);
+  assert.equal(parsed.partial, true);
+  assert.equal(parsed.counts.escalerilla, 2);
+  assert.equal(parsed.counts.amistoso, 1);
+  assert.equal(parsed.counts.sin_asignar, 1);
+  assert.equal(parsed.slots.find(slot => slot.matchId === "c-constanza-mauricio").label, "Mauricio Bustamante vs Constanza Núñez");
+  assert.equal(parsed.slots.find(slot => slot.matchId === "b-hernan-gonzalo").label, "Gonzalo Barros vs Hernán Bravo");
+  assert.equal(parsed.slots.find(slot => slot.type === "amistoso").label, "Hernan Medel - invitado");
+  assert.match(context.telegramPendingPreview_(parsed), /Vista previa de la jornada extraordinaria/);
+});
+
+test("publica una jornada extraordinaria desde el día anterior hasta su término", () => {
+  const context = createContext();
+  const schedule = { week: "", slots: [
+    { date: "22/12/2026", start: "18:00", end: "20:00", court: "1", type: "escalerilla", label: "Mauricio Bustamante vs Constanza Núñez" }
+  ] };
+  assert.equal(context.telegramPublicSchedule_(schedule, new Date(2026, 11, 20, 23, 59)).active, false);
+  assert.equal(context.telegramPublicSchedule_(schedule, new Date(2026, 11, 21, 0, 0)).active, true);
+  assert.equal(context.telegramPublicSchedule_(schedule, new Date(2026, 11, 22, 23, 59)).active, true);
+  assert.equal(context.telegramPublicSchedule_(schedule, new Date(2026, 11, 23, 0, 0)).active, false);
 });
 
 test("reclasifica los tres bloques guardados o pendientes sin alterar el amistoso real", () => {

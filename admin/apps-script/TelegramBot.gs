@@ -367,7 +367,7 @@ function telegramHelpText_() {
     "El resultado se propone con la fecha de hoy y solo para un cruce pendiente.",
     "",
     "PROGRAMACIÓN OPERATIVA",
-    "Pega el mensaje completo, solo el sábado o solo el lunes. Esto no cambia la programación oficial de la escalerilla.",
+    "Pega el mensaje completo, un solo día o varios días. Acepto jornadas ordinarias y extraordinarias cualquier día de la semana. Esto no cambia la programación oficial de la escalerilla.",
     "/programacion · revisar la programación operativa vigente",
     "",
     "SUSPENSIONES OPERATIVAS",
@@ -563,8 +563,11 @@ function telegramPendingPreview_(pending) {
     ].filter(Boolean).join("\n");
   }
   var counts = pending.counts || {};
+  var previewTitle = pending.extraordinary
+    ? "Vista previa de la jornada extraordinaria"
+    : (pending.week ? "Vista previa de la programación · Semana " + pending.week : "Vista previa de la programación próxima fecha");
   var preview = [
-    pending.week ? "Vista previa de la programación · Semana " + pending.week : "Vista previa de la programación próxima fecha",
+    previewTitle,
     pending.slots.length + " bloques detectados",
     "Escalerilla: " + (counts.escalerilla || 0) + " · Amistosos/uso club: " + (counts.amistoso || 0),
     "Libres: " + (counts.libre || 0) + " · Sin asignar: " + (counts.sin_asignar || 0),
@@ -742,6 +745,7 @@ function telegramParseSchedule_(text, matches) {
   var lines = String(text || "").split(/\r?\n/);
   var weekMatch = String(text || "").match(/SEMANA\s+(\d+)/i);
   var week = weekMatch ? weekMatch[1] : "";
+  var extraordinary = /JORNADA\s+EXTRAORDINARIA/i.test(String(text || ""));
   var currentDate = "";
   var currentDay = "";
   var currentStart = "";
@@ -750,10 +754,10 @@ function telegramParseSchedule_(text, matches) {
 
   lines.forEach(function(rawLine) {
     var line = rawLine.trim();
-    var dateMatch = line.match(/Solicitud\s+de\s+canchas\s+(s[aá]bado|lunes)\s+(\d{1,2})\s+de\s+([a-záéíóúñ]+)/i);
+    var dateMatch = line.match(/^(?:Solicitud\s+de\s+canchas\s+)?(domingo|lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bado)\s+(\d{1,2})\s+de\s+([a-záéíóúñ]+)(?:\s+de\s+(\d{4}))?\s*:?\s*$/i);
     if (dateMatch) {
-      currentDay = adminNormalizeText_(dateMatch[1]) === "sabado" ? "sabado" : "lunes";
-      currentDate = telegramSpanishDate_(dateMatch[2], dateMatch[3], ADMIN_CONFIG.SEASON);
+      currentDay = adminNormalizeText_(dateMatch[1]);
+      currentDate = telegramSpanishDate_(dateMatch[2], dateMatch[3], dateMatch[4] || ADMIN_CONFIG.SEASON);
       currentStart = "";
       currentEnd = "";
       return;
@@ -791,7 +795,7 @@ function telegramParseSchedule_(text, matches) {
   var dates = slots.map(function(slot) { return slot.date; }).filter(function(date, index, all) {
     return all.indexOf(date) === index;
   });
-  return { kind: "schedule", week: week, slots: slots, counts: counts, dates: dates, partial: dates.length === 1 };
+  return { kind: "schedule", week: week, extraordinary: extraordinary, slots: slots, counts: counts, dates: dates, partial: dates.length === 1 };
 }
 
 function telegramInferScheduleWeek_(slots, matches) {
@@ -1019,7 +1023,9 @@ function telegramPublicSchedule_(schedule, now) {
       start = scheduledDates[precedingSaturday.getTime()]
         ? new Date(date.getFullYear(), date.getMonth(), date.getDate() - 8, 0, 0, 0)
         : new Date(date.getFullYear(), date.getMonth(), date.getDate() - 1, 0, 0, 0);
-    } else return;
+    } else {
+      start = new Date(date.getFullYear(), date.getMonth(), date.getDate() - 1, 0, 0, 0);
+    }
     if (now < start || now > end) return;
     days.push({
       label: telegramPublicDayLabel_(date),
