@@ -236,6 +236,45 @@ test("una segunda programación de la misma pareja no sobreescribe el primer par
   assert.equal(secondTarget.existing, false);
 });
 
+test("guardar la vuelta pendiente en la fecha de la ida conserva el resultado y sus puntos", () => {
+  const context = createContext();
+  const { fixture, registro, spreadsheet } = baseSheets();
+  context.adminGetSpreadsheet_ = () => spreadsheet;
+  context.adminToday_ = () => "10/1/2026";
+  context.adminWriteAudit_ = () => {};
+  context.Utilities = { formatDate: () => "10/1/2026 12:00:00" };
+  fixture.rows[2][7] = "Jugado";
+  fixture.rows[3][6] = "1/1/2026";
+  const [, first, second] = context.adminGetFixtureMatches_(fixture);
+  registro.rows[2] = context.adminBuildRegistroRow_(first, {
+    status: "jugado", date: "1/1/2026",
+    set1Player1: 6, set1Player2: 2, set2Player1: 6, set2Player2: 2
+  });
+  const firstResult = registro.rows[2].slice();
+  context.adminSaveMatch_({ matchId: second.matchId, status: "por_coordinar", date: "1/1/2026" });
+  assert.deepEqual(registro.rows[2], firstResult);
+  assert.equal(registro.rows[3][22], second.matchId);
+  context.adminSaveMatch_({
+    matchId: second.matchId, status: "jugado", date: "8/1/2026",
+    set1Player1: 2, set1Player2: 6, set2Player1: 1, set2Player2: 6
+  });
+  assert.deepEqual(Array.from(registro.rows.slice(2), row => [row[22], row[13], row[19]]), [
+    [first.matchId, "Carla", 3], [second.matchId, "Diana", 3]
+  ]);
+
+  const prior = JSON.stringify({ registro: firstResult });
+  const next = JSON.stringify({ registro: registro.rows[3] });
+  const audit = context.adminAuditHomeAndAway_(
+    context.adminGetFixtureMatches_(fixture),
+    context.adminGetRegistroRecords_(registro).filter(record => record.matchId !== first.matchId),
+    [["10/1/2026", "", "ACTUALIZAR", second.matchId, "3", prior, next]]
+  );
+  assert.deepEqual(Array.from(audit.playedWithoutResult), [first.matchId]);
+  assert.equal(audit.overwrites.length, 1);
+  assert.equal(audit.overwrites[0].from, first.matchId);
+  assert.equal(audit.overwrites[0].to, second.matchId);
+});
+
 test("los 56 registros reales se relacionan sin ambigüedad con el fixture", () => {
   const context = createContext();
   const backup = path.join(__dirname, "..", "data", "backups", "2026-08-26");

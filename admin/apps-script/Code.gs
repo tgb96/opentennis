@@ -789,6 +789,7 @@ function adminGetDashboard_(options) {
   var records = adminGetRegistroRecords_(registroSheet);
   var pairCounts = {};
   var pairDateCounts = {};
+  var recordPairCounts = {};
   var recordPairDateCounts = {};
   var recordsById = {};
   var recordsByPair = {};
@@ -802,8 +803,12 @@ function adminGetDashboard_(options) {
   });
 
   records.forEach(function(record) {
-    if (record.matchId) recordsById[record.matchId] = record;
+    if (record.matchId) {
+      recordsById[record.matchId] = record;
+      return;
+    }
     recordsByPair[record.pairKey] = record;
+    recordPairCounts[record.pairKey] = (recordPairCounts[record.pairKey] || 0) + 1;
     if (record.pairDateKey) {
       recordsByPairDate[record.pairDateKey] = record;
       recordPairDateCounts[record.pairDateKey] = (recordPairDateCounts[record.pairDateKey] || 0) + 1;
@@ -816,7 +821,9 @@ function adminGetDashboard_(options) {
         recordPairDateCounts[match.pairDateKey] === 1) {
       record = recordsByPairDate[match.pairDateKey] || null;
     }
-    if (!record && pairCounts[match.pairKey] === 1) record = recordsByPair[match.pairKey] || null;
+    if (!record && pairCounts[match.pairKey] === 1 && recordPairCounts[match.pairKey] === 1) {
+      record = recordsByPair[match.pairKey] || null;
+    }
 
     var status = adminEffectiveMatchStatus_(match, record);
     var usesFixtureSchedule = status === ADMIN_STATUSES.PROGRAMADO &&
@@ -1213,8 +1220,11 @@ function adminFindRegistroTarget_(registroSheet, match, fixtureMatches) {
     if (!player1 && !player2 && !firstEmptyRow) firstEmptyRow = index + 1;
     if (!player1 || !player2) continue;
 
-    var rowMatchId = adminCreateMatchId_({ matchId: row[columns.MATCH_ID] });
-    if (row[columns.MATCH_ID] && rowMatchId === match.matchId) byId.push(index + 1);
+    var rawMatchId = String(row[columns.MATCH_ID] || "").trim();
+    if (rawMatchId) {
+      if (adminCreateMatchId_({ matchId: rawMatchId }) === match.matchId) byId.push(index + 1);
+      continue;
+    }
     if (adminOrderedPairKey_(player1, player2) === match.pairKey) byPair.push(index + 1);
     if (match.pairDateKey && adminPairDateKey_(player1, player2, row[columns.DATE]) === match.pairDateKey) {
       byPairDate.push(index + 1);
@@ -1226,11 +1236,17 @@ function adminFindRegistroTarget_(registroSheet, match, fixtureMatches) {
   }
   if (byId.length === 1) return { row: byId[0], existing: true };
 
-  if (byPairDate.length > 1) {
-    throw new Error("Hay más de un registro para esta pareja y fecha: filas " + byPairDate.join(", ") + ".");
-  }
-  if (byPairDate.length === 1) return { row: byPairDate[0], existing: true };
+  var fixturePairDateCount = match.pairDateKey && (fixtureMatches || []).filter(function(candidate) {
+    return candidate.pairDateKey === match.pairDateKey;
+  }).length;
 
+  // Solo las filas antiguas sin ID se pueden asociar por fecha, si el cruce es único.
+  if (fixturePairDateCount === 1) {
+    if (byPairDate.length > 1) {
+      throw new Error("Hay más de un registro para esta pareja y fecha: filas " + byPairDate.join(", ") + ".");
+    }
+    if (byPairDate.length === 1) return { row: byPairDate[0], existing: true };
+  }
   var fixturePairCount = (fixtureMatches || []).filter(function(candidate) {
     return candidate.pairKey === match.pairKey;
   }).length;
@@ -1352,6 +1368,77 @@ function adminUndoLastAction_(requestedMatchId) {
     ok: true,
     matchId: matchId,
     dashboard: adminGetDashboard_()
+  };
+}
+
+function adminAuditHomeAndAway() {
+  adminAssertAuthorized_();
+  var spreadsheet = adminGetSpreadsheet_();
+  var matches = adminGetFixtureMatches_(adminGetSheetByGid_(spreadsheet, ADMIN_CONFIG.FIXTURE_GID));
+  var records = adminGetRegistroRecords_(adminGetSheetByGid_(spreadsheet, ADMIN_CONFIG.REGISTRO_GID));
+  var audit = spreadsheet.getSheetByName(ADMIN_CONFIG.AUDIT_SHEET_NAME);
+  var changes = audit && audit.getLastRow() > 1
+    ? audit.getRange(2, 1, audit.getLastRow() - 1, 7).getDisplayValues()
+    : [];
+  var report = adminAuditHomeAndAway_(matches, records, changes);
+  console.log(JSON.stringify(report));
+  return report;
+}
+
+function adminAuditHomeAndAway_(matches, records, changes) {
+  var pairCounts = {};
+  var matchesById = {};
+  var recordsById = {};
+  matches.forEach(function(match) {
+    pairCounts[match.pairKey] = (pairCounts[match.pairKey] || 0) + 1;
+    matchesById[match.matchId] = match;
+  });
+  records.forEach(function(record) {
+    if (record.matchId && adminIsFinalStatus_(record.status)) recordsById[record.matchId] = record;
+  });
+  var repeatedMatches = matches.filter(function(match) { return pairCounts[match.pairKey] > 1; });
+  var missing = repeatedMatches.filter(function(match) {
+    return adminIsFinalStatus_(adminNormalizeStatus_(match.fixtureStatus)) && !recordsById[match.matchId];
+  }).map(function(match) { return match.matchId; });
+  var overwrites = [];
+  var unreadableAuditRows = [];
+  var columns = ADMIN_CONFIG.COLUMNS.REGISTRO;
+
+  changes.forEach(function(row, index) {
+    var before;
+    var after;
+    try {
+      before = JSON.parse(row[5] || "{}").registro || [];
+      after = JSON.parse(row[6] || "{}").registro || [];
+    } catch (error) {
+      unreadableAuditRows.push(index + 2);
+      return;
+    }
+    var previousId = String(before[columns.MATCH_ID] || "").trim();
+    var nextId = String(after[columns.MATCH_ID] || "").trim();
+    if (!previousId || !nextId) return;
+    var previous = matchesById[adminCreateMatchId_({ matchId: previousId })];
+    var next = matchesById[adminCreateMatchId_({ matchId: nextId })];
+    if (!previous || !next || previous === next || previous.pairKey !== next.pairKey) return;
+    overwrites.push({
+      auditRow: index + 2,
+      timestamp: row[0],
+      action: row[2],
+      resultRow: row[4],
+      from: previous.matchId,
+      to: next.matchId,
+      previousResult: before[columns.RESULT_WEB] || "",
+      fromHasResult: Boolean(recordsById[previous.matchId]),
+      toHasResult: Boolean(recordsById[next.matchId])
+    });
+  });
+  return {
+    pairs: Object.keys(pairCounts).filter(function(key) { return pairCounts[key] > 1; }).length,
+    matches: repeatedMatches.length,
+    auditRows: changes.length,
+    unreadableAuditRows: unreadableAuditRows,
+    playedWithoutResult: missing,
+    overwrites: overwrites
   };
 }
 
