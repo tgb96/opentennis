@@ -1147,9 +1147,17 @@ function adminSaveMatch_(payload) {
   var target = newRow
     ? adminFindRegistroTarget_(registroSheet, match, fixtureMatches)
     : { row: 0, existing: false };
-  var before = newRow && target.existing
-    ? registroSheet.getRange(target.row, 1, 1, ADMIN_CONFIG.REGISTRO_COLUMN_COUNT).getDisplayValues()[0]
-    : [];
+  var targetRange = newRow
+    ? registroSheet.getRange(target.row, 1, 1, ADMIN_CONFIG.REGISTRO_COLUMN_COUNT)
+    : null;
+  var before = targetRange ? targetRange.getDisplayValues()[0] : [];
+  var priorId = String(before[ADMIN_CONFIG.COLUMNS.REGISTRO.MATCH_ID] || "").trim();
+  if (priorId && adminCreateMatchId_({ matchId: priorId }) !== matchId) {
+    throw new Error("La fila pertenece a otro partido. No se guardó el cambio.");
+  }
+  if (!target.existing && before.some(function(value) { return String(value || "").trim(); })) {
+    throw new Error("La fila de destino dejó de estar libre. Vuelve a intentar el guardado.");
+  }
   var fixtureColumns = ADMIN_CONFIG.COLUMNS.FIXTURE;
   var fixtureBefore = fixtureSheet.getRange(match.sourceRow, 1, 1, fixtureColumns.ROUND + 1).getDisplayValues()[0];
   var fixtureAfter = fixtureBefore.slice();
@@ -1165,9 +1173,6 @@ function adminSaveMatch_(payload) {
     fixtureAfter[fixtureColumns.TURN] = String(payload.turn || match.turn || "").trim();
   }
 
-  var targetRange = newRow
-    ? registroSheet.getRange(target.row, 1, 1, ADMIN_CONFIG.REGISTRO_COLUMN_COUNT)
-    : null;
   var fixtureRange = fixtureSheet.getRange(match.sourceRow, 1, 1, fixtureColumns.ROUND + 1);
   try {
     fixtureRange.setValues([fixtureAfter]);
@@ -1217,7 +1222,9 @@ function adminFindRegistroTarget_(registroSheet, match, fixtureMatches) {
     var player1 = String(row[columns.PLAYER_1] || "").trim();
     var player2 = String(row[columns.PLAYER_2] || "").trim();
 
-    if (!player1 && !player2 && !firstEmptyRow) firstEmptyRow = index + 1;
+    if (!firstEmptyRow && row.slice(0, ADMIN_CONFIG.REGISTRO_COLUMN_COUNT).every(function(value) {
+      return !String(value || "").trim();
+    })) firstEmptyRow = index + 1;
     if (!player1 || !player2) continue;
 
     var rawMatchId = String(row[columns.MATCH_ID] || "").trim();
@@ -1389,15 +1396,24 @@ function adminAuditHomeAndAway_(matches, records, changes) {
   var pairCounts = {};
   var matchesById = {};
   var recordsById = {};
+  var resultIdCounts = {};
+  var invalidResultLinks = [];
   matches.forEach(function(match) {
     pairCounts[match.pairKey] = (pairCounts[match.pairKey] || 0) + 1;
     matchesById[match.matchId] = match;
   });
   records.forEach(function(record) {
-    if (record.matchId && adminIsFinalStatus_(record.status)) recordsById[record.matchId] = record;
+    if (!adminIsFinalStatus_(record.status)) return;
+    var match = matchesById[record.matchId];
+    if (!match || match.pairKey !== record.pairKey) {
+      invalidResultLinks.push({ row: record.sourceRow, matchId: record.matchId });
+      return;
+    }
+    recordsById[record.matchId] = record;
+    resultIdCounts[record.matchId] = (resultIdCounts[record.matchId] || 0) + 1;
   });
   var repeatedMatches = matches.filter(function(match) { return pairCounts[match.pairKey] > 1; });
-  var missing = repeatedMatches.filter(function(match) {
+  var missing = matches.filter(function(match) {
     return adminIsFinalStatus_(adminNormalizeStatus_(match.fixtureStatus)) && !recordsById[match.matchId];
   }).map(function(match) { return match.matchId; });
   var overwrites = [];
@@ -1419,7 +1435,7 @@ function adminAuditHomeAndAway_(matches, records, changes) {
     if (!previousId || !nextId) return;
     var previous = matchesById[adminCreateMatchId_({ matchId: previousId })];
     var next = matchesById[adminCreateMatchId_({ matchId: nextId })];
-    if (!previous || !next || previous === next || previous.pairKey !== next.pairKey) return;
+    if (!previous || !next || previous === next) return;
     overwrites.push({
       auditRow: index + 2,
       timestamp: row[0],
@@ -1435,9 +1451,12 @@ function adminAuditHomeAndAway_(matches, records, changes) {
   return {
     pairs: Object.keys(pairCounts).filter(function(key) { return pairCounts[key] > 1; }).length,
     matches: repeatedMatches.length,
+    seasonMatches: matches.length,
     auditRows: changes.length,
     unreadableAuditRows: unreadableAuditRows,
     playedWithoutResult: missing,
+    invalidResultLinks: invalidResultLinks,
+    duplicateResultIds: Object.keys(resultIdCounts).filter(function(id) { return resultIdCounts[id] > 1; }),
     overwrites: overwrites
   };
 }

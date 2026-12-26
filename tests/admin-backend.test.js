@@ -275,6 +275,24 @@ test("guardar la vuelta pendiente en la fecha de la ida conserva el resultado y 
   assert.equal(audit.overwrites[0].to, second.matchId);
 });
 
+test("la escritura se rechaza antes de tocar el fixture si el destino tiene otro ID", () => {
+  const context = createContext();
+  const { fixture, registro, spreadsheet } = baseSheets();
+  context.adminGetSpreadsheet_ = () => spreadsheet;
+  context.adminToday_ = () => "10/1/2026";
+  const [, first, second] = context.adminGetFixtureMatches_(fixture);
+  registro.rows[2][22] = first.matchId;
+  const originalFixture = fixture.rows[3].slice();
+  const originalRegistro = registro.rows[2].slice();
+  context.adminFindRegistroTarget_ = () => ({ row: 3, existing: true });
+  assert.throws(
+    () => context.adminSaveMatch_({ matchId: second.matchId, status: "por_coordinar", date: "1/1/2026" }),
+    /La fila pertenece a otro partido/
+  );
+  assert.deepEqual(fixture.rows[3], originalFixture);
+  assert.deepEqual(registro.rows[2], originalRegistro);
+});
+
 test("los 56 registros reales se relacionan sin ambigüedad con el fixture", () => {
   const context = createContext();
   const backup = path.join(__dirname, "..", "data", "backups", "2026-08-26");
