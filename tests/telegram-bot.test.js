@@ -551,6 +551,34 @@ test("una marca de escalerilla no identificada queda advertida y no como amistos
   assert.equal(assignment.type, "sin_asignar");
 });
 
+test("la agenda mantiene como escalerilla los cruces ya jugados en la fecha del bloque", () => {
+  const context = createContext();
+  const playedCrosses = [
+    { matchId: "b-jaime-cristhian", player1: "Jaime Valdebenito", player2: "Cristhian Linares", category: "B", status: "jugado", date: "24/10/2026", record: { date: "26/12/2026" } },
+    { matchId: "a-angelo-diego", player1: "Angelo Basualto", player2: "Diego Fossa", category: "A", status: "jugado", date: "26/12/2026" },
+    { matchId: "d-loreto-cata-ida", player1: "Catalina Valladares", player2: "Loreto Pezoa", category: "D", status: "jugado", date: "14/11/2026" },
+    { matchId: "d-loreto-cata-vuelta", player1: "Loreto Pezoa", player2: "Catalina Valladares", category: "D", status: "jugado", date: "26/12/2026" }
+  ];
+  const roster = ["Diego Fossa", "Diego Cervantes", "Cristhian Linares", "Jaime Valdebenito",
+    "Angelo Basualto", "Loreto Pezoa", "Catalina Valladares", "Aníbal Valenzuela", "Oscar Morales"];
+  const { slots } = context.telegramParseSchedule_(`Solicitud de canchas sábado 26 de diciembre
+09:00-10:30
+* Cancha 1: Jaime Valdebenito- Cristhian Linares
+* Cancha 2: diego - Angelo Basualto
+10:30-12:00
+* Cancha 1: Aníbal Valenzuela + Oscar Morales
+* Cancha 2: Loreto Pezoa - Catalina Valladares`, playedCrosses, roster);
+  const ladderSlots = slots.filter(slot => slot.type === "escalerilla");
+  assert.deepEqual(Array.from(ladderSlots, slot => slot.matchId), ["b-jaime-cristhian", "a-angelo-diego", "d-loreto-cata-vuelta"]);
+  assert.equal(ladderSlots[1].label, "Angelo Basualto vs Diego Fossa");
+  const legacySlot = { date: "26/12/2026", type: "amistoso", label: "diego - Angelo Basualto" };
+  const updated = context.telegramReclassifyScheduleSlots_([legacySlot], playedCrosses, roster);
+  assert.equal(updated.slots[0].type, "escalerilla");
+  assert.equal(updated.slots[0].player2, "Diego Fossa");
+  assert.equal(context.telegramScheduleAssignment_(legacySlot.label, playedCrosses, roster, "28/12/2026").type, "amistoso");
+  assert.equal(context.telegramScheduleAssignment_("Jaime Valdebenito + Cristhian Linares", playedCrosses, roster, "26/12/2026").type, "amistoso");
+});
+
 test("la vista previa completa nombres usando el padrón activo y no la lista de cruces", () => {
   const context = createContext({
     PropertiesService: {

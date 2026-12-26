@@ -685,19 +685,38 @@ function telegramBuildWoPending_(winnerHint, loserHint, matches, today) {
 }
 
 function telegramFindMatch_(firstHint, secondHint, matches, onlyUnplayed) {
-  var candidates = (matches || []).filter(function(match) {
+  var candidates = telegramMatchingCrosses_(firstHint, secondHint, matches).filter(function(match) {
+    return !onlyUnplayed || !adminIsFinalStatus_(match.status);
+  });
+  if (!candidates.length) throw new Error("No encontré un partido pendiente entre " + firstHint + " y " + secondHint + ".");
+  if (candidates.length > 1) throw new Error("Hay más de un cruce pendiente entre esos jugadores; necesito que lo elijas en el administrador.");
+  var match = candidates[0];
+  return { match: match, firstIsPlayer1: telegramHintMatchesPlayer_(firstHint, match.player1) };
+}
+
+function telegramMatchingCrosses_(firstHint, secondHint, matches) {
+  return (matches || []).filter(function(match) {
     if (!match || !match.player1 || !match.player2) return false;
-    if (onlyUnplayed && adminIsFinalStatus_(match.status)) return false;
     return (
       telegramHintMatchesPlayer_(firstHint, match.player1) && telegramHintMatchesPlayer_(secondHint, match.player2)
     ) || (
       telegramHintMatchesPlayer_(firstHint, match.player2) && telegramHintMatchesPlayer_(secondHint, match.player1)
     );
   });
-  if (!candidates.length) throw new Error("No encontré un partido pendiente entre " + firstHint + " y " + secondHint + ".");
-  if (candidates.length > 1) throw new Error("Hay más de un cruce pendiente entre esos jugadores; necesito que lo elijas en el administrador.");
-  var match = candidates[0];
-  return { match: match, firstIsPlayer1: telegramHintMatchesPlayer_(firstHint, match.player1) };
+}
+
+function telegramScheduleCrosses_(firstHint, secondHint, matches, date, explicitLadder) {
+  var candidates = telegramMatchingCrosses_(firstHint, secondHint, matches);
+  var day = adminComparableDate_(date);
+  if (day) {
+    var onDate = candidates.filter(function(match) {
+      var playedDate = adminIsFinalStatus_(match.status) && match.record && match.record.date;
+      return adminComparableDate_(playedDate || match.date) === day;
+    });
+    if (onDate.length) return onDate;
+  }
+  var pending = candidates.filter(function(match) { return !adminIsFinalStatus_(match.status); });
+  return pending.length || !explicitLadder ? pending : candidates;
 }
 
 function telegramNormalizeHint_(value) {
@@ -807,7 +826,7 @@ function telegramParseSchedule_(text, matches, clubNames) {
     }
     var courtMatch = line.match(/^\*?\s*Cancha\s+(\d+)\s*:\s*(.*)$/i);
     if (!courtMatch || !currentDate || !currentStart) return;
-    var assignment = telegramScheduleAssignment_(courtMatch[2], matches, names);
+    var assignment = telegramScheduleAssignment_(courtMatch[2], matches, names, currentDate);
     slots.push({
       day: currentDay,
       date: currentDate,
@@ -866,7 +885,7 @@ function telegramSpanishDate_(day, monthName, year) {
   return adminNormalizeDate_(Number(day) + "/" + month + "/" + year);
 }
 
-function telegramScheduleAssignment_(rawValue, matches, names) {
+function telegramScheduleAssignment_(rawValue, matches, names, date) {
   var value = String(rawValue || "").trim();
   if (!value) return { type: "sin_asignar", label: "Sin asignar" };
   if (adminNormalizeText_(value) === "libre") return { type: "libre", label: "Libre" };
@@ -875,19 +894,12 @@ function telegramScheduleAssignment_(rawValue, matches, names) {
   var explicitLadder = ladderMarker.explicit;
   var segments = ladderMarker.clean.split(/(\s+vs\.?\s+|\s*[\/+–—-]\s*)/i);
   var parts = segments.filter(function(part, index) { return index % 2 === 0; }).map(function(part) { return part.trim(); });
-  var resolved = null;
+  var candidates = [];
   if (parts.length === 2 && parts[0] && parts[1] && (explicitLadder || segments[1].trim() !== "+")) {
-    try {
-      resolved = telegramFindMatch_(parts[0], parts[1], matches, true);
-    } catch (error) {
-      if (explicitLadder) {
-        try { resolved = telegramFindMatch_(parts[0], parts[1], matches, false); }
-        catch (historicalError) {}
-      }
-    }
+    candidates = telegramScheduleCrosses_(parts[0], parts[1], matches, date, explicitLadder);
   }
-  if (resolved) {
-    var match = resolved.match;
+  if (candidates.length === 1) {
+    var match = candidates[0];
     return {
       type: "escalerilla",
       label: match.player1 + " vs " + match.player2,
@@ -897,7 +909,7 @@ function telegramScheduleAssignment_(rawValue, matches, names) {
       category: match.category
     };
   }
-  if (explicitLadder) return { type: "sin_asignar", label: value };
+  if (explicitLadder || candidates.length > 1) return { type: "sin_asignar", label: value };
 
   if (parts.length === 1) {
     var guestBooking = parts[0].match(/^(.+?)\s+(invitad[oa]s?)$/i);
@@ -1026,7 +1038,7 @@ function telegramReclassifyScheduleSlots_(slots, matches, clubNames) {
   var classified = (slots || []).map(function(slot) {
     if (["amistoso", "sin_asignar"].indexOf(slot.type) < 0) return slot;
     if (!slot.label || slot.label === "Sin asignar") return slot;
-    var assignment = telegramScheduleAssignment_(slot.label, matches, names);
+    var assignment = telegramScheduleAssignment_(slot.label, matches, names, slot.date);
     if (assignment.type === slot.type && assignment.label === slot.label) return slot;
     updated++;
     return Object.assign({}, slot, {
