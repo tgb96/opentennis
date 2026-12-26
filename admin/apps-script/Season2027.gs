@@ -363,8 +363,14 @@ function admin2027GetDashboard() {
   return admin2027DashboardFromSheets_(sheets);
 }
 
+function admin2027ReadPlayers_(sheet) {
+  return admin2027MapRows_(admin2027Rows_(sheet), ADMIN_2027.HEADERS.PLAYERS).map(function(row) {
+    return { id: row["ID jugador"], name: row.Nombre, aliases: row.Alias, gender: row.Sexo, active: admin2027Normalize_(row.Activo) !== "no" };
+  });
+}
+
 function admin2027DashboardFromSheets_(sheets) {
-  var players = admin2027MapRows_(admin2027Rows_(sheets.PLAYERS), ADMIN_2027.HEADERS.PLAYERS).map(function(row) { return { id: row["ID jugador"], name: row.Nombre, aliases: row.Alias, gender: row.Sexo, active: admin2027Normalize_(row.Activo) !== "no" }; });
+  var players = admin2027ReadPlayers_(sheets.PLAYERS);
   var competitions = admin2027MapRows_(admin2027Rows_(sheets.COMPETITIONS), ADMIN_2027.HEADERS.COMPETITIONS).map(function(row) { return { id: row["ID competición"], type: row.Tipo, name: row.Nombre, season: row.Temporada, edition: row["Edición"], status: row.Estado, startDate: admin2027IsoDate_(row["Fecha inicio"]), published: admin2027Normalize_(row.Publicado) === "si", settings: row["Configuración"] }; });
   var categories = admin2027MapRows_(admin2027Rows_(sheets.CATEGORIES), ADMIN_2027.HEADERS.CATEGORIES).map(function(row) { return { competitionId: row["ID competición"], id: row["ID categoría"], name: row.Nombre, format: row.Formato, order: Number(row.Orden || 0), active: admin2027Normalize_(row.Activo) !== "no" }; });
   var entries = admin2027MapRows_(admin2027Rows_(sheets.ENTRIES), ADMIN_2027.HEADERS.ENTRIES).map(function(row) { return { competitionId: row["ID competición"], categoryId: row["ID categoría"], playerId: row["ID jugador"], seed: Number(row["Cabeza de serie"] || 0), status: row.Estado }; });

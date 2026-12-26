@@ -864,7 +864,15 @@ function adminGetDashboard_(options) {
       String(a.turn).localeCompare(String(b.turn), "es");
   });
 
-  if (options && options.matchesOnly) return { matches: publicMatches };
+  if (options && options.matchesOnly) {
+    var matchData = { matches: publicMatches };
+    if (options.includeActiveClubNames) {
+      matchData.clubNames = admin2027ReadPlayers_(spreadsheet.getSheetByName(ADMIN_2027.SHEETS.PLAYERS))
+        .filter(function(player) { return player.active && player.name; })
+        .map(function(player) { return player.name; });
+    }
+    return matchData;
+  }
 
   var rankingsSheet = adminGetSheetByGid_(spreadsheet, ADMIN_CONFIG.RANKINGS_GID);
   var summary = {

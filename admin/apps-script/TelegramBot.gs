@@ -307,10 +307,11 @@ function telegramHandleUpdate_(update, options) {
   }
 
   try {
-    var dashboard = adminGetDashboard_({ matchesOnly: true });
+    var isSchedule = /solicitud\s+de\s+canchas/i.test(text);
+    var dashboard = adminGetDashboard_({ matchesOnly: true, includeActiveClubNames: isSchedule });
     var parsed;
-    if (/solicitud\s+de\s+canchas/i.test(text)) {
-      parsed = telegramParseSchedule_(text, dashboard.matches || []);
+    if (isSchedule) {
+      parsed = telegramParseSchedule_(text, dashboard.matches || [], dashboard.clubNames);
     } else {
       parsed = telegramParseResult_(text, dashboard.matches || [], adminToday_());
     }
@@ -776,7 +777,7 @@ function telegramFriendlyPlayerName_(value, names) {
   return candidates.length === 1 ? candidates[0] : value;
 }
 
-function telegramParseSchedule_(text, matches) {
+function telegramParseSchedule_(text, matches, clubNames) {
   var lines = String(text || "").split(/\r?\n/);
   var weekMatch = String(text || "").match(/SEMANA\s+(\d+)/i);
   var week = weekMatch ? weekMatch[1] : "";
@@ -786,7 +787,7 @@ function telegramParseSchedule_(text, matches) {
   var currentStart = "";
   var currentEnd = "";
   var slots = [];
-  var names = telegramSchedulePlayerNames_(matches);
+  var names = clubNames || telegramSchedulePlayerNames_(matches);
 
   lines.forEach(function(rawLine) {
     var line = rawLine.trim();
@@ -952,8 +953,9 @@ function telegramSendCurrentSchedule_(chatId) {
   var raw = PropertiesService.getScriptProperties().getProperty(ADMIN_CONFIG.TELEGRAM_LIVE_SCHEDULE_PROPERTY);
   if (!raw) return telegramSendMessage_(chatId, "Todavía no hay una programación semanal guardada.");
   var schedule = JSON.parse(raw);
+  var dashboard = adminGetDashboard_({ matchesOnly: true, includeActiveClubNames: true });
   var slots = telegramReclassifyScheduleSlots_(
-    schedule.slots, adminGetDashboard_({ matchesOnly: true }).matches || []
+    schedule.slots, dashboard.matches || [], dashboard.clubNames
   ).slots;
   var counts = slots.reduce(function(result, slot) {
     result[slot.type] = (result[slot.type] || 0) + 1;
@@ -971,7 +973,7 @@ function telegramSendCurrentSchedule_(chatId) {
 
 function telegramReclassifyCurrentSchedule() {
   var properties = PropertiesService.getScriptProperties();
-  var dashboard = adminGetDashboard_({ matchesOnly: true });
+  var dashboard = adminGetDashboard_({ matchesOnly: true, includeActiveClubNames: true });
   var matches = dashboard.matches || [];
   var updated = 0;
   var pendingUpdated = 0;
@@ -979,7 +981,7 @@ function telegramReclassifyCurrentSchedule() {
   var raw = properties.getProperty(ADMIN_CONFIG.TELEGRAM_LIVE_SCHEDULE_PROPERTY);
   var schedule = raw ? JSON.parse(raw) : null;
   if (schedule) {
-    var liveResult = telegramReclassifyScheduleSlots_(schedule.slots, matches);
+    var liveResult = telegramReclassifyScheduleSlots_(schedule.slots, matches, dashboard.clubNames);
     schedule.slots = liveResult.slots;
     updated += liveResult.updated;
     schedule.updatedAt = new Date().toISOString();
@@ -993,7 +995,7 @@ function telegramReclassifyCurrentSchedule() {
     try { pending = JSON.parse(allProperties[key]); }
     catch (error) { return; }
     if (!pending || pending.kind !== "schedule") return;
-    var pendingResult = telegramReclassifyScheduleSlots_(pending.slots, matches);
+    var pendingResult = telegramReclassifyScheduleSlots_(pending.slots, matches, dashboard.clubNames);
     if (!pendingResult.updated) return;
     pending.slots = pendingResult.slots;
     pending.counts = pending.slots.reduce(function(result, slot) {
@@ -1018,9 +1020,9 @@ function telegramReclassifyCurrentSchedule() {
   };
 }
 
-function telegramReclassifyScheduleSlots_(slots, matches) {
+function telegramReclassifyScheduleSlots_(slots, matches, clubNames) {
   var updated = 0;
-  var names = telegramSchedulePlayerNames_(matches);
+  var names = clubNames || telegramSchedulePlayerNames_(matches);
   var classified = (slots || []).map(function(slot) {
     if (["amistoso", "sin_asignar"].indexOf(slot.type) < 0) return slot;
     if (!slot.label || slot.label === "Sin asignar") return slot;
@@ -1053,8 +1055,9 @@ function telegramWeeklyScheduleApiResponse_() {
   });
   if (needsRefresh) {
     try {
+      var dashboard = adminGetDashboard_({ matchesOnly: true, includeActiveClubNames: true });
       schedule.slots = telegramReclassifyScheduleSlots_(
-        schedule.slots, adminGetDashboard_({ matchesOnly: true }).matches || []
+        schedule.slots, dashboard.matches || [], dashboard.clubNames
       ).slots;
       payload = telegramPublicSchedule_(schedule, now);
     } catch (error) {

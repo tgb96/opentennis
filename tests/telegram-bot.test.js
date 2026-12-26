@@ -551,6 +551,35 @@ test("una marca de escalerilla no identificada queda advertida y no como amistos
   assert.equal(assignment.type, "sin_asignar");
 });
 
+test("la vista previa completa nombres usando el padrón activo y no la lista de cruces", () => {
+  const context = createContext({
+    PropertiesService: {
+      getScriptProperties: () => ({
+        getProperty: key => key === "TELEGRAM_ADMIN_USER_ID" ? "123" : null
+      })
+    }
+  });
+  context.adminGetDashboard_ = options => {
+    assert.equal(options.includeActiveClubNames, true);
+    return { matches, clubNames: ["Genaro Espinoza", "Nicolás Collao"] };
+  };
+  const sent = [];
+  context.telegramSetPending_ = () => {};
+  context.telegramSendMessage_ = (chatId, text) => sent.push(text);
+  context.telegramHandleUpdate_({
+    message: {
+      from: { id: 123 },
+      chat: { id: 123, type: "private" },
+      text: "Solicitud de canchas sábado 26 de diciembre\n19:00 - 20:30\n" +
+        "* Cancha 1: Genaro - invitado\n* Cancha 2: Nicolás C - invitado\n* Cancha 3: Javier - invitado"
+    }
+  }, { skipClaim: true });
+  assert.match(sent[0], /Genaro Espinoza - invitado/);
+  assert.match(sent[0], /Nicolás Collao - invitado/);
+  assert.match(sent[0], /Javier - invitado/);
+  assert.doesNotMatch(sent[0], /Javier González/);
+});
+
 test("responde con el motivo cuando un mensaje no se puede interpretar", () => {
   const sent = [];
   const context = createContext({
