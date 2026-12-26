@@ -561,7 +561,7 @@ test("la vista previa completa nombres usando el padrón activo y no la lista de
   });
   context.adminGetDashboard_ = options => {
     assert.equal(options.includeActiveClubNames, true);
-    return { matches, clubNames: ["Genaro Espinoza", "Nicolás Collao"] };
+    return { matches, clubNames: ["Genaro Espinoza", "Nicolás Collao", "Aníbal Valenzuela", "Oscar Morales", "Luis Flores"] };
   };
   const sent = [];
   context.telegramSetPending_ = () => {};
@@ -571,13 +571,16 @@ test("la vista previa completa nombres usando el padrón activo y no la lista de
       from: { id: 123 },
       chat: { id: 123, type: "private" },
       text: "Solicitud de canchas sábado 26 de diciembre\n19:00 - 20:30\n" +
-        "* Cancha 1: Genaro - invitado\n* Cancha 2: Nicolás C - invitado\n* Cancha 3: Javier - invitado"
+        "* Cancha 1: Genaro - invitado\n* Cancha 2: Nicolás C - invitado\n* Cancha 3: Javier - invitado\n" +
+        "* Cancha 4: Aníbal + oscar\n* Cancha 5: Mica - Luis Flores"
     }
   }, { skipClaim: true });
   assert.match(sent[0], /Genaro Espinoza - invitado/);
   assert.match(sent[0], /Nicolás Collao - invitado/);
   assert.match(sent[0], /Javier - invitado/);
   assert.doesNotMatch(sent[0], /Javier González/);
+  assert.match(sent[0], /Aníbal Valenzuela \+ Oscar Morales/);
+  assert.match(sent[0], /Mica - Luis Flores/);
 });
 
 test("responde con el motivo cuando un mensaje no se puede interpretar", () => {

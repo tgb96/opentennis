@@ -873,10 +873,10 @@ function telegramScheduleAssignment_(rawValue, matches, names) {
 
   var ladderMarker = telegramScheduleLadderMarker_(value);
   var explicitLadder = ladderMarker.explicit;
-  var segments = ladderMarker.clean.split(/(\s+vs\.?\s+|\s*\/\s*|\s*[-–—]\s*)/i);
+  var segments = ladderMarker.clean.split(/(\s+vs\.?\s+|\s*[\/+–—-]\s*)/i);
   var parts = segments.filter(function(part, index) { return index % 2 === 0; }).map(function(part) { return part.trim(); });
   var resolved = null;
-  if (parts.length === 2 && parts[0] && parts[1]) {
+  if (parts.length === 2 && parts[0] && parts[1] && (explicitLadder || segments[1].trim() !== "+")) {
     try {
       resolved = telegramFindMatch_(parts[0], parts[1], matches, true);
     } catch (error) {
