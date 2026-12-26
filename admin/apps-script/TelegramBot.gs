@@ -307,7 +307,7 @@ function telegramHandleUpdate_(update, options) {
   }
 
   try {
-    var dashboard = adminGetDashboard_();
+    var dashboard = adminGetDashboard_({ matchesOnly: true });
     var parsed;
     if (/solicitud\s+de\s+canchas/i.test(text)) {
       parsed = telegramParseSchedule_(text, dashboard.matches || []);
@@ -487,7 +487,7 @@ function telegramConfirmPending_(chatId) {
   lock.waitLock(15000);
   try {
     if (pending.kind === "result") {
-      var dashboard = adminGetDashboard_();
+      var dashboard = adminGetDashboard_({ matchesOnly: true });
       var current = (dashboard.matches || []).find(function(match) { return match.matchId === pending.matchId; });
       if (!current) throw new Error("El partido ya no existe en la programación.");
       if (adminIsFinalStatus_(current.status)) throw new Error("Ese partido ya tiene un resultado registrado.");
@@ -741,6 +741,41 @@ function telegramHintMatchesPlayer_(hintValue, playerValue) {
   return hintTokens.every(function(token) { return playerTokens.indexOf(token) >= 0; });
 }
 
+function telegramSchedulePlayerNames_(matches) {
+  var names = Object.create(null);
+  (matches || []).forEach(function(match) {
+    if (!match) return;
+    [match.player1, match.player2].forEach(function(name) {
+      var key = telegramNormalizeHint_(name);
+      if (key && !names[key]) names[key] = name;
+    });
+  });
+  return Object.keys(names).map(function(key) { return names[key]; });
+}
+
+function telegramFriendlyPlayerName_(value, names) {
+  var hint = telegramNormalizeHint_(value);
+  if (/^invitad[oa]s?$/.test(hint)) return hint;
+  var exactName = names.find(function(name) { return telegramNormalizeHint_(name) === hint; });
+  if (exactName) return exactName;
+
+  var hintTokens = hint.split(" ");
+  var lastToken = hintTokens[hintTokens.length - 1];
+  var hasSurnameInitial = hintTokens.length > 1 && /^[a-z]$/.test(lastToken);
+  var candidates = names.filter(function(name) {
+    if (telegramHintMatchesPlayer_(value, name)) return true;
+    if (!hasSurnameInitial) return false;
+    var nameTokens = telegramNormalizeHint_(name).split(" ");
+    if (nameTokens.length < hintTokens.length) return false;
+    return hintTokens.slice(0, -1).every(function(token, index) {
+      return token === nameTokens[index];
+    }) && nameTokens.slice(hintTokens.length - 1).some(function(token) {
+      return token.charAt(0) === lastToken;
+    });
+  });
+  return candidates.length === 1 ? candidates[0] : value;
+}
+
 function telegramParseSchedule_(text, matches) {
   var lines = String(text || "").split(/\r?\n/);
   var weekMatch = String(text || "").match(/SEMANA\s+(\d+)/i);
@@ -751,6 +786,7 @@ function telegramParseSchedule_(text, matches) {
   var currentStart = "";
   var currentEnd = "";
   var slots = [];
+  var names = telegramSchedulePlayerNames_(matches);
 
   lines.forEach(function(rawLine) {
     var line = rawLine.trim();
@@ -770,7 +806,7 @@ function telegramParseSchedule_(text, matches) {
     }
     var courtMatch = line.match(/^\*?\s*Cancha\s+(\d+)\s*:\s*(.*)$/i);
     if (!courtMatch || !currentDate || !currentStart) return;
-    var assignment = telegramScheduleAssignment_(courtMatch[2], matches);
+    var assignment = telegramScheduleAssignment_(courtMatch[2], matches, names);
     slots.push({
       day: currentDay,
       date: currentDate,
@@ -829,47 +865,56 @@ function telegramSpanishDate_(day, monthName, year) {
   return adminNormalizeDate_(Number(day) + "/" + month + "/" + year);
 }
 
-function telegramScheduleAssignment_(rawValue, matches) {
+function telegramScheduleAssignment_(rawValue, matches, names) {
   var value = String(rawValue || "").trim();
   if (!value) return { type: "sin_asignar", label: "Sin asignar" };
   if (adminNormalizeText_(value) === "libre") return { type: "libre", label: "Libre" };
 
   var ladderMarker = telegramScheduleLadderMarker_(value);
   var explicitLadder = ladderMarker.explicit;
-  var clean = ladderMarker.clean;
-  var parts = clean.split(/\s+vs\.?\s+|\s*\/\s*|\s*-\s*/i).map(function(part) { return part.trim(); }).filter(Boolean);
-  if (parts.length < 2) return { type: "amistoso", label: value, player1: value };
-  try {
-    var resolved = telegramFindMatch_(parts[0], parts[1], matches, true);
+  var segments = ladderMarker.clean.split(/(\s+vs\.?\s+|\s*\/\s*|\s*[-–—]\s*)/i);
+  var parts = segments.filter(function(part, index) { return index % 2 === 0; }).map(function(part) { return part.trim(); });
+  var resolved = null;
+  if (parts.length === 2 && parts[0] && parts[1]) {
+    try {
+      resolved = telegramFindMatch_(parts[0], parts[1], matches, true);
+    } catch (error) {
+      if (explicitLadder) {
+        try { resolved = telegramFindMatch_(parts[0], parts[1], matches, false); }
+        catch (historicalError) {}
+      }
+    }
+  }
+  if (resolved) {
+    var match = resolved.match;
     return {
       type: "escalerilla",
-      label: resolved.match.player1 + " vs " + resolved.match.player2,
-      player1: resolved.match.player1,
-      player2: resolved.match.player2,
-      matchId: resolved.match.matchId,
-      category: resolved.match.category
-    };
-  } catch (error) {
-    if (explicitLadder) {
-      try {
-        var historical = telegramFindMatch_(parts[0], parts[1], matches, false);
-        return {
-          type: "escalerilla",
-          label: historical.match.player1 + " vs " + historical.match.player2,
-          player1: historical.match.player1,
-          player2: historical.match.player2,
-          matchId: historical.match.matchId,
-          category: historical.match.category
-        };
-      } catch (historicalError) {}
-    }
-    return {
-      type: explicitLadder ? "sin_asignar" : "amistoso",
-      label: value,
-      player1: parts[0],
-      player2: parts[1]
+      label: match.player1 + " vs " + match.player2,
+      player1: match.player1,
+      player2: match.player2,
+      matchId: match.matchId,
+      category: match.category
     };
   }
+  if (explicitLadder) return { type: "sin_asignar", label: value };
+
+  if (parts.length === 1) {
+    var guestBooking = parts[0].match(/^(.+?)\s+(invitad[oa]s?)$/i);
+    if (guestBooking) {
+      parts = [guestBooking[1], guestBooking[2]];
+      segments = [guestBooking[1], " - ", guestBooking[2]];
+    }
+  }
+  var roster = names || telegramSchedulePlayerNames_(matches);
+  var players = parts.map(function(part) { return telegramFriendlyPlayerName_(part, roster); });
+  return {
+    type: "amistoso",
+    label: segments.map(function(part, index) {
+      return index % 2 ? part : players[index / 2];
+    }).join(""),
+    player1: players[0] || "",
+    player2: players[1] || ""
+  };
 }
 
 function telegramScheduleLadderMarker_(rawValue) {
@@ -904,17 +949,12 @@ function telegramMergeScheduleSlots_(slots) {
 }
 
 function telegramSendCurrentSchedule_(chatId) {
-  var properties = PropertiesService.getScriptProperties();
-  var raw = properties.getProperty(ADMIN_CONFIG.TELEGRAM_LIVE_SCHEDULE_PROPERTY);
+  var raw = PropertiesService.getScriptProperties().getProperty(ADMIN_CONFIG.TELEGRAM_LIVE_SCHEDULE_PROPERTY);
   if (!raw) return telegramSendMessage_(chatId, "Todavía no hay una programación semanal guardada.");
   var schedule = JSON.parse(raw);
-  var refreshed = telegramReclassifyScheduleSlots_(schedule.slots, adminGetDashboard_().matches || []);
-  if (refreshed.updated) {
-    schedule.slots = refreshed.slots;
-    schedule.updatedAt = new Date().toISOString();
-    properties.setProperty(ADMIN_CONFIG.TELEGRAM_LIVE_SCHEDULE_PROPERTY, JSON.stringify(schedule));
-  }
-  var slots = schedule.slots || [];
+  var slots = telegramReclassifyScheduleSlots_(
+    schedule.slots, adminGetDashboard_({ matchesOnly: true }).matches || []
+  ).slots;
   var counts = slots.reduce(function(result, slot) {
     result[slot.type] = (result[slot.type] || 0) + 1;
     return result;
@@ -931,7 +971,7 @@ function telegramSendCurrentSchedule_(chatId) {
 
 function telegramReclassifyCurrentSchedule() {
   var properties = PropertiesService.getScriptProperties();
-  var dashboard = adminGetDashboard_();
+  var dashboard = adminGetDashboard_({ matchesOnly: true });
   var matches = dashboard.matches || [];
   var updated = 0;
   var pendingUpdated = 0;
@@ -980,10 +1020,12 @@ function telegramReclassifyCurrentSchedule() {
 
 function telegramReclassifyScheduleSlots_(slots, matches) {
   var updated = 0;
+  var names = telegramSchedulePlayerNames_(matches);
   var classified = (slots || []).map(function(slot) {
     if (["amistoso", "sin_asignar"].indexOf(slot.type) < 0) return slot;
-    var assignment = telegramScheduleAssignment_(slot.label, matches);
-    if (assignment.type !== "escalerilla") return slot;
+    if (!slot.label || slot.label === "Sin asignar") return slot;
+    var assignment = telegramScheduleAssignment_(slot.label, matches, names);
+    if (assignment.type === slot.type && assignment.label === slot.label) return slot;
     updated++;
     return Object.assign({}, slot, {
       type: assignment.type,
@@ -998,18 +1040,27 @@ function telegramReclassifyScheduleSlots_(slots, matches) {
 }
 
 function telegramWeeklyScheduleApiResponse_() {
-  var properties = PropertiesService.getScriptProperties();
-  var raw = properties.getProperty(ADMIN_CONFIG.TELEGRAM_LIVE_SCHEDULE_PROPERTY);
+  var raw = PropertiesService.getScriptProperties().getProperty(ADMIN_CONFIG.TELEGRAM_LIVE_SCHEDULE_PROPERTY);
   var schedule = raw ? JSON.parse(raw) : { week: "", updatedAt: "", slots: [] };
-  if (raw) {
-    var refreshed = telegramReclassifyScheduleSlots_(schedule.slots, adminGetDashboard_().matches || []);
-    if (refreshed.updated) {
-      schedule.slots = refreshed.slots;
-      schedule.updatedAt = new Date().toISOString();
-      properties.setProperty(ADMIN_CONFIG.TELEGRAM_LIVE_SCHEDULE_PROPERTY, JSON.stringify(schedule));
+  var now = new Date();
+  var payload = telegramPublicSchedule_(schedule, now);
+  var activeDates = payload.cards.flatMap(function(card) {
+    return card.days.map(function(day) { return day.date; });
+  });
+  var needsRefresh = (schedule.slots || []).some(function(slot) {
+    return activeDates.indexOf(slot.date) >= 0 && (slot.type === "amistoso" ||
+      (slot.type === "sin_asignar" && slot.label && slot.label !== "Sin asignar"));
+  });
+  if (needsRefresh) {
+    try {
+      schedule.slots = telegramReclassifyScheduleSlots_(
+        schedule.slots, adminGetDashboard_({ matchesOnly: true }).matches || []
+      ).slots;
+      payload = telegramPublicSchedule_(schedule, now);
+    } catch (error) {
+      console.warn("No se pudo contrastar la agenda operativa con el registro de partidos.");
     }
   }
-  var payload = telegramPublicSchedule_(schedule, new Date());
   return ContentService.createTextOutput(JSON.stringify(payload)).setMimeType(ContentService.MimeType.JSON);
 }
 

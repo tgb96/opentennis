@@ -778,11 +778,10 @@ function adminBuildAlerts_(matches, integrity, todayValue) {
   return alerts;
 }
 
-function adminGetDashboard_() {
+function adminGetDashboard_(options) {
   var spreadsheet = adminGetSpreadsheet_();
   var fixtureSheet = adminGetSheetByGid_(spreadsheet, ADMIN_CONFIG.FIXTURE_GID);
   var registroSheet = adminGetSheetByGid_(spreadsheet, ADMIN_CONFIG.REGISTRO_GID);
-  var rankingsSheet = adminGetSheetByGid_(spreadsheet, ADMIN_CONFIG.RANKINGS_GID);
   var today = adminToday_();
   var matches = adminGetFixtureMatches_(fixtureSheet).filter(function(match) {
     return !adminIsInactiveFixtureMatch_(match, today);
@@ -865,6 +864,9 @@ function adminGetDashboard_() {
       String(a.turn).localeCompare(String(b.turn), "es");
   });
 
+  if (options && options.matchesOnly) return { matches: publicMatches };
+
+  var rankingsSheet = adminGetSheetByGid_(spreadsheet, ADMIN_CONFIG.RANKINGS_GID);
   var summary = {
     total: publicMatches.length,
     played: 0,

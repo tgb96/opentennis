@@ -430,7 +430,7 @@ Horario: 18:00 a 22:00
   assert.equal(parsed.counts.sin_asignar, 1);
   assert.equal(parsed.slots.find(slot => slot.matchId === "c-constanza-mauricio").label, "Mauricio Bustamante vs Constanza Núñez");
   assert.equal(parsed.slots.find(slot => slot.matchId === "b-hernan-gonzalo").label, "Gonzalo Barros vs Hernán Bravo");
-  assert.equal(parsed.slots.find(slot => slot.type === "amistoso").label, "Hernan Medel - invitado");
+  assert.equal(parsed.slots.find(slot => slot.type === "amistoso").label, "Hernán Medel - invitado");
   assert.match(context.telegramPendingPreview_(parsed), /Vista previa de la jornada extraordinaria/);
 });
 
@@ -511,10 +511,38 @@ test("programacion vuelve a contrastar una clasificación antigua antes de mostr
   context.telegramSendCurrentSchedule_("8824395869");
 
   const saved = JSON.parse(properties.get("TELEGRAM_LIVE_SCHEDULE"));
-  assert.equal(saved.slots[0].type, "escalerilla");
-  assert.equal(saved.slots[0].matchId, "b-jaime-hernan");
+  assert.equal(saved.slots[0].type, "amistoso");
   assert.match(sent[0].text, /Hernán Bravo vs Jaime Valdebenito/);
   assert.doesNotMatch(sent[0].text, /AMISTOSOS \/ USO DEL CLUB/);
+});
+
+test("completa nombres de socios en amistosos nuevos y ya guardados", () => {
+  const context = createContext();
+  const roster = matches.concat(
+    { player1: "Nicolás Collao", player2: "Luis Flores", status: "jugado" },
+    { player1: "Nicolás Pérez", player2: "Rafael Silva", status: "jugado" }
+  );
+  const reservations = [
+    ["Genaro - invitado", "Genaro Espinoza - invitado"],
+    ["Genaro invitado", "Genaro Espinoza - invitado"],
+    ["Nicolás C - Invitado", "Nicolás Collao - invitado"],
+    ["Juan / Luis", "Juan Muñoz / Luis Flores"],
+    ["Hernán - invitado", "Hernán - invitado"],
+    ["Nicolás - invitado", "Nicolás - invitado"],
+    ["johan - invitado", "johan - invitado"]
+  ];
+  const agenda = context.telegramParseSchedule_(
+    ["Solicitud de canchas sábado 26 de diciembre", "19:00 - 20:30"]
+      .concat(reservations.map(([input], index) => "* Cancha " + (index + 1) + ": " + input))
+      .join("\n"),
+    roster
+  );
+  const legacySlots = reservations.map(([label]) => ({ type: "amistoso", label }));
+  const refreshed = context.telegramReclassifyScheduleSlots_(legacySlots, roster);
+  for (const slots of [agenda.slots, refreshed.slots]) {
+    assert.deepEqual(Array.from(slots, slot => slot.label), reservations.map(([, expected]) => expected));
+    assert.ok(slots.every(slot => slot.type === "amistoso" && !slot.matchId && !slot.category));
+  }
 });
 
 test("una marca de escalerilla no identificada queda advertida y no como amistoso", () => {
