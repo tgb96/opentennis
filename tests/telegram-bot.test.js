@@ -72,6 +72,17 @@ test("libera el mensaje si falla la respuesta para aceptar el reintento de Teleg
   assert.equal(context.telegramClaimUpdate_(700), true);
 });
 
+test("el webhook devuelve HTML directo y deja visible un fallo de procesamiento", () => {
+  const context = createContext({
+    HtmlService: { createHtmlOutput: text => ({ text }) },
+    console: { error() {} }
+  });
+  context.telegramHandleWebhook_ = () => {};
+  assert.equal(context.doPost({}).text, "Open Tennis Telegram webhook");
+  context.telegramHandleWebhook_ = () => { throw new Error("fallo transitorio"); };
+  assert.throws(() => context.doPost({}), /No se pudo procesar la entrega/);
+});
+
 test("el modo automático usa el offset de Telegram sin volver a descartar el mensaje", () => {
   const sent = [];
   const context = createContext({
@@ -157,7 +168,7 @@ test("activar el webhook elimina el proceso lento sin descartar mensajes", () =>
   const pollingTrigger = { getHandlerFunction: () => "telegramPollUpdates" };
   const otherTrigger = { getHandlerFunction: () => "otraFuncion" };
   const deleted = [];
-  let request;
+  const requests = [];
   const context = createContext({
     PropertiesService: {
       getScriptProperties: () => ({
@@ -171,20 +182,47 @@ test("activar el webhook elimina el proceso lento sin descartar mensajes", () =>
     },
     UrlFetchApp: {
       fetch: (url, options) => {
-        request = { url, options };
+        requests.push({ url, options });
+        if (url === "https://example.test/exec") {
+          return { getResponseCode: () => 200, getContentText: () => "Open Tennis Telegram webhook" };
+        }
         return { getContentText: () => JSON.stringify({ ok: true }) };
       }
     },
     console: { log() {} }
   });
   const result = context.telegramRegisterWebhook_();
-  const payload = JSON.parse(request.options.payload);
+  const payload = JSON.parse(requests[2].options.payload);
   assert.equal(result.mode, "webhook");
   assert.equal(result.pollingTriggersRemoved, 1);
   assert.deepEqual(deleted, [pollingTrigger]);
   assert.equal(values.has("TELEGRAM_POLL_OFFSET"), false);
   assert.equal(payload.drop_pending_updates, false);
+  assert.equal(payload.max_connections, 1);
   assert.deepEqual(payload.allowed_updates, ["message"]);
+  assert.equal(requests[0].options.followRedirects, false);
+  assert.match(requests[1].url, /getUpdates\?limit=1&offset=100$/);
+});
+
+test("si la versión publicada redirige, conserva el transporte actual", () => {
+  const context = createContext({
+    PropertiesService: {
+      getScriptProperties: () => ({
+        getProperty: key => ({
+          TELEGRAM_BOT_TOKEN: "123:token",
+          TELEGRAM_WEBHOOK_SECRET: "secret",
+          TELEGRAM_WEB_APP_URL: "https://example.test/exec"
+        })[key] || null
+      })
+    },
+    UrlFetchApp: {
+      fetch: url => {
+        assert.equal(url, "https://example.test/exec");
+        return { getResponseCode: () => 302 };
+      }
+    }
+  });
+  assert.throws(() => context.telegramRegisterWebhook_(), /El sondeo sigue activo/);
 });
 
 test("reiniciar el transporte elimina la cola vieja y deja un solo sondeo por minuto", () => {

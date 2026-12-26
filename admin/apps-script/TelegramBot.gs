@@ -1,10 +1,14 @@
+var TELEGRAM_WEBHOOK_RECEIPT = "Open Tennis Telegram webhook";
+
 function doPost(request) {
   try {
     telegramHandleWebhook_(request || {});
   } catch (error) {
-    console.error("Telegram webhook: " + (error && error.stack || error));
+    console.error("Falló el procesamiento de una entrega de Telegram.");
+    throw new Error("No se pudo procesar la entrega de Telegram.");
   }
-  return ContentService.createTextOutput("ok");
+  // Telegram exige una respuesta directa. ContentService devuelve una redirección.
+  return HtmlService.createHtmlOutput(TELEGRAM_WEBHOOK_RECEIPT);
 }
 
 function telegramConfigureBot(token, adminUserId) {
@@ -93,7 +97,15 @@ function telegramRemovePublicBotNotes() {
 
 function telegramRegisterWebhook() {
   adminAssertAuthorized_();
-  return telegramRegisterWebhook_();
+  var lock = LockService.getUserLock();
+  lock.waitLock(15000);
+  try {
+    var result = telegramRegisterWebhook_();
+    console.log("Recepción directa activa. Sondeos retirados: " + result.pollingTriggersRemoved);
+    return result;
+  } finally {
+    lock.releaseLock();
+  }
 }
 
 function telegramRegisterWebhook_() {
@@ -103,6 +115,28 @@ function telegramRegisterWebhook_() {
   var deploymentUrl = properties.getProperty(ADMIN_CONFIG.TELEGRAM_WEB_APP_URL_PROPERTY) || ScriptApp.getService().getUrl();
   if (!token || !secret || !deploymentUrl) throw new Error("Falta configurar o desplegar el bot.");
 
+  var probe = UrlFetchApp.fetch(deploymentUrl, {
+    method: "post",
+    contentType: "application/json",
+    payload: "{}",
+    followRedirects: false,
+    muteHttpExceptions: true
+  });
+  if (probe.getResponseCode() !== 200 || probe.getContentText().indexOf(TELEGRAM_WEBHOOK_RECEIPT) < 0) {
+    throw new Error("La versión publicada no acepta entregas directas. El sondeo sigue activo.");
+  }
+
+  // Marca como recibidos únicamente los mensajes que el sondeo ya procesó.
+  var offset = Number(properties.getProperty(ADMIN_CONFIG.TELEGRAM_POLL_OFFSET_PROPERTY) || 0);
+  if (offset > 0) {
+    var acknowledgement = UrlFetchApp.fetch("https://api.telegram.org/bot" + token + "/getUpdates?limit=1&offset=" + offset, {
+      muteHttpExceptions: true
+    });
+    if (!JSON.parse(acknowledgement.getContentText() || "{}").ok) {
+      throw new Error("No se pudo comprobar la cola del bot. El sondeo sigue activo.");
+    }
+  }
+
   var webhookUrl = deploymentUrl + (deploymentUrl.indexOf("?") >= 0 ? "&" : "?") +
     "telegram=" + encodeURIComponent(secret);
   var response = UrlFetchApp.fetch("https://api.telegram.org/bot" + token + "/setWebhook", {
@@ -111,6 +145,7 @@ function telegramRegisterWebhook_() {
     payload: JSON.stringify({
       url: webhookUrl,
       allowed_updates: ["message"],
+      max_connections: 1,
       drop_pending_updates: false
     }),
     muteHttpExceptions: true
@@ -122,7 +157,6 @@ function telegramRegisterWebhook_() {
   });
   pollingTriggers.forEach(function(trigger) { ScriptApp.deleteTrigger(trigger); });
   properties.deleteProperty(ADMIN_CONFIG.TELEGRAM_POLL_OFFSET_PROPERTY);
-  console.log("Telegram webhook configurado. Procesos lentos retirados: " + pollingTriggers.length);
   return {
     ok: true,
     mode: "webhook",
