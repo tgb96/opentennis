@@ -325,7 +325,7 @@ export function mountReservations({ managedRequest, showProfile } = {}) {
     }
   }
 
-  function renderSlot(slot, byCourt = false) {
+  function renderSlot(slot, { byCourt = false, hasDailyReservation = false } = {}) {
     const article = element("article", null, "slot");
     const time = element("div");
     time.append(element("time", timeLabel(slot)));
@@ -342,7 +342,7 @@ export function mountReservations({ managedRequest, showProfile } = {}) {
       if (slot.priorityMatch && !byCourt) details.append(element("small", "Hay un partido con disponibilidad en común para este horario."));
     }
     article.append(time, details);
-    if (!slot.booking_id && (!slot.priorityMatch || board.matches.some(match => match.id === slot.priorityMatch))) {
+    if (!hasDailyReservation && !slot.booking_id && (!slot.priorityMatch || board.matches.some(match => match.id === slot.priorityMatch))) {
       const label = slot.priorityMatch ? "Recuperar aquí" : "Reservar";
       const reserve = action(label, () => showBooking(slot));
       if (byCourt) reserve.setAttribute("aria-label", `${label}, ${slot.court}, ${timeLabel(slot)}`);
@@ -351,12 +351,13 @@ export function mountReservations({ managedRequest, showProfile } = {}) {
     return article;
   }
 
-  function renderCourtDay(container, slots, previousCourt) {
+  function renderCourtDay(container, slots, previousCourt, hasDailyReservation) {
     const courts = [...new Set(slots.map(slot => slot.court))];
     const rows = element("div", null, "pilot-court-slots");
+    const renderRow = slot => renderSlot(slot, { byCourt: true, hasDailyReservation });
     if (courts.length === 1) {
       container.append(element("p", courts[0], "pilot-single-court"), rows);
-      rows.append(...slots.map(slot => renderSlot(slot, true)));
+      rows.append(...slots.map(renderRow));
       return;
     }
 
@@ -365,7 +366,7 @@ export function mountReservations({ managedRequest, showProfile } = {}) {
     controls.setAttribute("aria-label", "Cancha");
     function showCourt(court) {
       for (const button of controls.children) button.setAttribute("aria-pressed", String(button.textContent === court));
-      rows.replaceChildren(...slots.filter(slot => slot.court === court).map(slot => renderSlot(slot, true)));
+      rows.replaceChildren(...slots.filter(slot => slot.court === court).map(renderRow));
     }
     for (const court of courts) {
       const button = element("button", court);
@@ -384,15 +385,22 @@ export function mountReservations({ managedRequest, showProfile } = {}) {
     }]));
     const days = new Map();
     for (const slot of board.slots) {
-      const day = dateLabel(slot.starts_at);
+      const day = slot.club_day || dateLabel(slot.starts_at);
       if (!days.has(day)) days.set(day, []);
       days.get(day).push(slot);
     }
     root.replaceChildren();
     if (managedRequest && !days.size) root.append(element("p", "Aún no hay programación.", "pilot-no-slots"));
     for (const [day, slots] of days) {
+      const label = dateLabel(slots[0].starts_at);
+      const hasDailyReservation = slots.some(slot => slot.booking_id && slot.players.some(player => player.id === board.member.id));
+      const note = hasDailyReservation
+        ? element("p", "Ya tienes una reserva activa para este día.", "pilot-day-notice") : null;
+      const renderRow = slot => renderSlot(slot, { hasDailyReservation });
       if (!board.phoneProfile && !managedRequest) {
-        root.append(element("h3", day, "day-title"), ...slots.map(slot => renderSlot(slot)));
+        root.append(element("h3", label, "day-title"));
+        if (note) root.append(note);
+        root.append(...slots.map(renderRow));
         continue;
       }
       const container = element("details", null, "phone-day");
@@ -401,10 +409,11 @@ export function mountReservations({ managedRequest, showProfile } = {}) {
       container.open = previous?.open || Boolean(managedRequest && !previousDays.size && !root.childElementCount);
       const title = element("summary");
       const free = slots.filter(slot => !slot.booking_id && !slot.priorityMatch).length;
-      title.append(element("strong", day), element("small", free === 1 ? "1 bloque libre" : `${free} bloques libres`));
+      title.append(element("strong", label), element("small", free === 1 ? "1 bloque libre" : `${free} bloques libres`));
       container.append(title);
-      if (managedRequest) renderCourtDay(container, slots, previous?.court);
-      else container.append(...slots.map(slot => renderSlot(slot)));
+      if (note) container.append(note);
+      if (managedRequest) renderCourtDay(container, slots, previous?.court, hasDailyReservation);
+      else container.append(...slots.map(renderRow));
       root.append(container);
     }
   }

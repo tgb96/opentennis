@@ -64,6 +64,7 @@
 .index-page #pilotWeekly .slot .tag.confirmed { background:#e1f0e3;color:#1d4837; }
 .index-page #pilotWeekly .slot button { justify-self:end;min-height:44px;padding:.25rem .42rem;background:#edf4e8;color:#153d30;font-size:.7rem; }
 .index-page #pilotWeekly :is(.pilot-no-slots,.pilot-single-court) { margin:0 0 5px;color:#ffdec5;font-size:.77rem; }
+.index-page #pilotWeekly .pilot-day-notice { margin:0 0 7px;padding:6px 8px;border-radius:7px;background:#80351f;color:#fff9ee;font-size:.77rem;font-weight:700; }
 .index-page .pilot-message { margin:.4rem 0;padding:.4rem .6rem;border-radius:8px;background:#e5f0e7;color:#173e2c;font-size:.82rem; }
 .index-page .pilot-message[data-error="true"],.index-page :is(#booking-error,#rejection-error) { background:#fae3d9;color:#802b19; }
 .index-page #pilotMyProfile { margin-bottom:.7rem; }
