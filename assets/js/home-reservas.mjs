@@ -1,4 +1,4 @@
-import { mountReservationsAudit } from "./reservas-historial.mjs?v=1";
+import { mountReservationsAudit } from "./reservas-historial.mjs?v=2";
 
 const endpoints = new Map([
   ["/api/v4/week", "board"], ["/api/rejection-options", "options"], ["/api/book", "book"],
@@ -34,7 +34,7 @@ export function selectGoogleAccount(auth, redirectTo) {
 }
 
 export async function setupHomeReservations(config, auth) {
-  const { mountReservations } = await import("../../piloto-reservas/pilot.mjs?v=14");
+  const { mountReservations } = await import("../../piloto-reservas/pilot.mjs?v=15");
   const $ = id => document.getElementById(id);
   const select = $("myPlayerSelect");
   const sessionBox = $("pilotSession");

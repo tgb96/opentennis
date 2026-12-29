@@ -50,6 +50,7 @@ export function mountReservations({ managedRequest, showProfile } = {}) {
   let rejectedSlot;
   let requestVersion = 0;
   let readSequence = 0;
+  let calendarTimer;
 
   function element(tag, text, css) {
     const node = document.createElement(tag);
@@ -69,6 +70,11 @@ export function mountReservations({ managedRequest, showProfile } = {}) {
 
   function scheduleLabel(slot) {
     return `${dateLabel(slot.starts_at)} · ${timeLabel(slot)} · ${slot.court}`;
+  }
+
+  function deadlineLabel(deadline) {
+    const lastMinute = new Date(Number(new Date(deadline)) - 60000).toISOString();
+    return `Hasta el ${dateLabel(lastMinute).toLowerCase()} a las 23:59`;
   }
 
   async function call(path, payload) {
@@ -129,7 +135,15 @@ export function mountReservations({ managedRequest, showProfile } = {}) {
   }
 
   async function sendResponse(slot, decision, alternateSlotId) {
-    const result = await call("/api/respond", { id: slot.booking_id, decision, alternateSlotId });
+    let result;
+    try {
+      result = await call("/api/respond", { id: slot.booking_id, decision, alternateSlotId });
+    } catch (error) {
+      if (error.code !== "deadline_closed") throw error;
+      if (rejection.open) rejection.close();
+      await refreshAfterAction(error.message);
+      return;
+    }
     if (rejection.open) rejection.close();
     if (result.status === "change_pending") {
       await refreshAfterAction("Solicitud enviada. El partido conserva su horario original hasta que responda tu rival.");
@@ -151,7 +165,7 @@ export function mountReservations({ managedRequest, showProfile } = {}) {
     try {
       result = await call("/api/reschedule-response", { id: request.id, decision });
     } catch (error) {
-      if (error.code !== "change_resolved") throw error;
+      if (!["change_resolved", "deadline_closed"].includes(error.code)) throw error;
       await refreshAfterAction(error.message);
       return;
     }
@@ -280,12 +294,15 @@ export function mountReservations({ managedRequest, showProfile } = {}) {
     const root = $("#proposals");
     root.replaceChildren();
     const mine = board.slots.filter(slot => slot.status !== "held" && slot.players.some(player => player.id === actor));
-    if (!mine.length) root.append(element("p", "No tienes reservas en esta agenda.", "muted"));
+    if (!mine.length && !board.closed?.length) root.append(element("p", "No tienes reservas en esta agenda.", "muted"));
     for (const slot of mine) {
       const article = element("article", null, "proposal");
       const pending = slot.status === "proposed";
       const needsMyAnswer = pending && slot.players.find(player => player.id === actor).decision === "pending";
       article.append(element("h3", slot.competition || "Amistoso"), element("p", labelFor(slot)));
+      if (pending && slot.response_due_at && board.now) {
+        article.append(element("small", deadlineLabel(slot.response_due_at)));
+      }
       if (slot.request) {
         renderChangeRequest(article, slot);
         root.append(article);
@@ -334,6 +351,12 @@ export function mountReservations({ managedRequest, showProfile } = {}) {
       }
       root.append(article);
     }
+    for (const fixture of board.closed || []) {
+      const article = element("article", null, "proposal");
+      article.append(element("h3", fixture.label), element("small", fixture.competition),
+        element("span", "Cerrado por plazo · 0 puntos para ambos", "tag released"));
+      root.append(article);
+    }
   }
 
   function renderRecoveries() {
@@ -343,6 +366,7 @@ export function mountReservations({ managedRequest, showProfile } = {}) {
     for (const recovery of board.recoveries) {
       const article = element("article", null, "recovery");
       article.append(element("h3", recovery.label), element("p", recovery.competition, "muted"));
+      if (recovery.response_due_at && board.now) article.append(element("small", deadlineLabel(recovery.response_due_at)));
       if (recovery.change) {
         const summary = element("div", null, "schedule-change");
         summary.append(element("p", describeChange(recovery.change)), element("small", `Horario anterior · ${scheduleLabel(recovery.change)}`));
@@ -383,11 +407,13 @@ export function mountReservations({ managedRequest, showProfile } = {}) {
       details.append(element("h3", labelFor(slot)), element("small", [competition, slot.round_label].filter(Boolean).join(" · ")),
         element("span", isTournament(slot) ? "Horario fijo" : labels[slot.status], `tag ${slot.status}`));
     } else {
-      details.append(element("h3", slot.priorityMatch ? "Prioridad de recuperación" : "Bloque libre"));
+      const label = slot.availableNow === false ? "Bloque cerrado" : slot.priorityMatch ? "Prioridad de recuperación" : "Bloque libre";
+      details.append(element("h3", label));
       if (slot.priorityMatch && !byCourt) details.append(element("small", "Hay un partido con disponibilidad en común para este horario."));
     }
     article.append(time, details);
-    if (!hasDailyReservation && !slot.booking_id && (!slot.priorityMatch || board.matches.some(match => match.id === slot.priorityMatch))) {
+    if (slot.availableNow !== false && !hasDailyReservation && !slot.booking_id &&
+        (!slot.priorityMatch || board.matches.some(match => match.id === slot.priorityMatch))) {
       const label = slot.priorityMatch ? "Recuperar aquí" : "Reservar";
       const reserve = action(label, () => showBooking(slot));
       if (byCourt) reserve.setAttribute("aria-label", `${label}, ${slot.court}, ${timeLabel(slot)}`);
@@ -438,6 +464,8 @@ export function mountReservations({ managedRequest, showProfile } = {}) {
     if (managedRequest && !days.size) root.append(element("p", "Aún no hay programación.", "pilot-no-slots"));
     for (const [day, slots] of days) {
       const label = dateLabel(slots[0].starts_at);
+      const opening = slots[0].opens_at;
+      const beforeOpening = opening && board.now && new Date(opening) > new Date(board.now);
       const hasDailyReservation = slots.some(slot => slot.booking_id && slot.players.some(player => player.id === board.member.id));
       const note = hasDailyReservation
         ? element("p", "Ya tienes una reserva activa para este día.", "pilot-day-notice") : null;
@@ -445,7 +473,8 @@ export function mountReservations({ managedRequest, showProfile } = {}) {
       if (!board.phoneProfile && !managedRequest) {
         root.append(element("h3", label, "day-title"));
         if (note) root.append(note);
-        root.append(...slots.map(renderRow));
+        if (beforeOpening) root.append(element("p", `Abre el ${dateLabel(opening).toLowerCase()} a las 08:00.`));
+        else root.append(...slots.map(renderRow));
         continue;
       }
       const container = element("details", null, "phone-day");
@@ -453,11 +482,13 @@ export function mountReservations({ managedRequest, showProfile } = {}) {
       container.dataset.day = day;
       container.open = previous?.open || Boolean(managedRequest && !previousDays.size && !root.childElementCount);
       const title = element("summary");
-      const free = slots.filter(slot => !slot.booking_id && !slot.priorityMatch).length;
-      title.append(element("strong", label), element("small", free === 1 ? "1 bloque libre" : `${free} bloques libres`));
+      const free = slots.filter(slot => slot.availableNow !== false && !slot.booking_id && !slot.priorityMatch).length;
+      title.append(element("strong", label),
+        element("small", beforeOpening ? "Aún por abrir" : free === 1 ? "1 bloque libre" : `${free} bloques libres`));
       container.append(title);
       if (note) container.append(note);
-      if (managedRequest) renderCourtDay(container, slots, previous?.court, hasDailyReservation);
+      if (beforeOpening) container.append(element("p", `Abre el ${dateLabel(opening).toLowerCase()} a las 08:00.`, "pilot-day-notice"));
+      else if (managedRequest) renderCourtDay(container, slots, previous?.court, hasDailyReservation);
       else container.append(...slots.map(renderRow));
       root.append(container);
     }
@@ -523,6 +554,16 @@ export function mountReservations({ managedRequest, showProfile } = {}) {
     renderProposals();
     renderRecoveries();
     renderSlots();
+    clearTimeout(calendarTimer);
+    if (next.now) {
+      const now = Number(new Date(next.now));
+      const boundaries = [...next.slots.flatMap(slot => [slot.opens_at, slot.response_due_at, slot.starts_at]),
+        ...next.recoveries.map(recovery => recovery.response_due_at)]
+        .map(value => Number(new Date(value))).filter(value => value > now);
+      if (boundaries.length) {
+        calendarTimer = setTimeout(() => refresh().catch(() => {}), Math.min(Math.min(...boundaries) - now + 250, 43200000));
+      }
+    }
     $("#loading").hidden = true;
     $("#board").hidden = false;
     message(text);
@@ -535,6 +576,7 @@ export function mountReservations({ managedRequest, showProfile } = {}) {
 
   function clear() {
     requestVersion++;
+    clearTimeout(calendarTimer);
     board = null;
     selectedSlot = rejectedSlot = null;
     if (dialog.open) dialog.close();
