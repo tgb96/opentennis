@@ -188,8 +188,8 @@
   <script defer src="assets/js/app.js?v=42"></script>
   <script defer src="assets/js/pwa-install.js?v=5"></script>
   <script defer src="assets/js/personalization.js?v=39"></script>
-  <link rel="stylesheet" href="assets/css/home-reservas.css?v=4">
-  <script type="module" src="assets/js/home-reservas.mjs?v=5"></script>
+  <link rel="stylesheet" href="assets/css/home-reservas.css?v=5">
+  <script type="module" src="assets/js/home-reservas.mjs?v=6"></script>
 </head>
 
 <body class="index-page v5-page">
@@ -246,6 +246,16 @@
       <div id="myOpenTennisContent" aria-live="polite">
         <p class="personal-empty">Cargando tu programación…</p>
       </div>
+      <details id="pilotAudit" class="home-info-card pilot-panel" hidden>
+        <summary>Historial privado de reservas</summary>
+        <label>Jugador que hizo el movimiento
+          <select id="pilotAuditPlayer"><option value="">Todos los jugadores</option></select>
+        </label>
+        <button id="pilotAuditRefresh" type="button">Actualizar historial</button>
+        <p id="pilotAuditStatus" role="status" hidden></p>
+        <ol id="pilotAuditEvents"></ol>
+        <button id="pilotAuditMore" type="button" hidden>Ver movimientos anteriores</button>
+      </details>
     </section>
 
     <section id="installPromptCard" class="v5-install-card" aria-label="Agregar al inicio">

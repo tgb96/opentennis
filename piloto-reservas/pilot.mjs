@@ -133,6 +133,10 @@ export function mountReservations({ managedRequest, showProfile } = {}) {
     if (rejection.open) rejection.close();
     if (result.status === "change_pending") {
       await refreshAfterAction("Solicitud enviada. El partido conserva su horario original hasta que responda tu rival.");
+    } else if (result.status === "counter_pending") {
+      await refreshAfterAction("Contrapropuesta enviada. Ambos pueden responder a la propuesta del otro.");
+    } else if (result.status === "changed") {
+      await refreshAfterAction("Los dos eligieron el mismo bloque. El nuevo horario quedó confirmado.");
     } else if (result.alternateBookingId) {
       await refreshAfterAction("Bloque anterior liberado. Tu rival ya puede responder al nuevo horario.");
     } else if (result.status === "released") {
@@ -143,23 +147,34 @@ export function mountReservations({ managedRequest, showProfile } = {}) {
   }
 
   async function answerChange(request, decision) {
-    const result = await call("/api/reschedule-response", { id: request.id, decision });
+    let result;
+    try {
+      result = await call("/api/reschedule-response", { id: request.id, decision });
+    } catch (error) {
+      if (error.code !== "change_resolved") throw error;
+      await refreshAfterAction(error.message);
+      return;
+    }
     const messages = {
       original_confirmed: "Cambio rechazado. El partido quedó confirmado en su horario original.",
       changed: "Cambio aceptado. El nuevo horario quedó confirmado y la cancha anterior se liberó.",
-      recovery_open: "Cambio aceptado. La cancha anterior se liberó y ya pueden indicar fechas en Mis recuperaciones."
+      recovery_open: "Cambio aceptado. La cancha anterior se liberó y ya pueden indicar fechas en Mis recuperaciones.",
+      alternative_rejected: "Rechazaste esa propuesta. La otra sigue disponible para responder."
     };
     await refreshAfterAction(messages[result.status]);
   }
 
-  async function showRejection(slot) {
+  async function showRejection(slot, counter = false) {
     const days = await call(`/api/rejection-options?id=${encodeURIComponent(slot.booking_id)}`);
     rejectedSlot = slot;
     $("#rejection-match").textContent = `${labelFor(slot)} · ${scheduleLabel(slot)}`;
-    $("#rejection-help").textContent = slot.recovery
+    $("#rejection-help").textContent = counter
+      ? "Tu rival podrá aceptar tu nuevo horario. Mientras tanto, puedes responder al horario que propuso."
+      : slot.recovery
       ? "El otro jugador podrá responder al nuevo bloque que propongas."
       : "El horario original sigue reservado hasta que tu rival acepte el cambio. Si lo rechaza, ese será el horario confirmado.";
     $("#release-only").textContent = slot.recovery ? "Rechazar sin proponer" : "Pedir cambio sin elegir bloque";
+    $("#release-only").hidden = counter;
     $("#rejection-error").hidden = true;
     populateRejectionOptions(days);
     rejection.showModal();
@@ -191,9 +206,29 @@ export function mountReservations({ managedRequest, showProfile } = {}) {
     if (request.status === "rejected") {
       summary.append(element("p", "Cambio rechazado · Horario original confirmado"),
         element("small", scheduleLabel(slot), "new-time"),
-        element("small", mine
+        element("small", request.counter ? "Si hay una inasistencia, la organización revisará lo ocurrido." : mine
           ? "Si no te presentas y tu rival sí, pierdes por W/O."
           : `Si ${request.requester} no se presenta y tú sí, ganas por W/O.`));
+      article.append(summary);
+      return;
+    }
+    if (request.counter) {
+      summary.append(element("h3", "Hay dos propuestas de horario"),
+        element("small", `Horario original · ${scheduleLabel(slot)}`),
+        element("p", "El horario original se mantiene hasta que acepten un cambio. Si ambos rechazan, queda confirmado."));
+      for (const proposal of [
+        { ...request, owner: request.requester_id, rejected: request.alternate_rejected },
+        { ...request.counter, owner: request.counter.requester_id, rejected: request.counter_rejected }
+      ]) {
+        const ownProposal = proposal.owner === actor;
+        const heading = ownProposal ? "Tu propuesta" : "Propuesta de tu rival";
+        const controls = element("div", null, "actions");
+        if (proposal.rejected) controls.append(element("small", "Rechazada"));
+        else if (ownProposal) controls.append(element("small", "Esperando respuesta"));
+        else controls.append(action("Aceptar", () => answerChange(request, "accepted")),
+          action("Rechazar", () => answerChange(request, "rejected"), true));
+        summary.append(changeChoice(heading, proposal.starts_at ? proposal : null, controls, ownProposal ? "original" : "alternative"));
+      }
       article.append(summary);
       return;
     }
@@ -222,7 +257,8 @@ export function mountReservations({ managedRequest, showProfile } = {}) {
     const walkover = element("p", null, "change-walkover");
     walkover.append(document.createTextNode(`Si tú llegas y ${request.requester} no, `), element("strong", "ganas por walkover (W/O)."));
     original.append(walkover);
-    summary.append(element("h3", "¿Cambiamos el horario?"), explanation, alternative, original);
+    summary.append(element("h3", "¿Cambiamos el horario?"), explanation, alternative,
+      action("Proponer otro horario", () => showRejection(slot, true), true), original);
     article.append(summary);
   }
 
@@ -284,6 +320,8 @@ export function mountReservations({ managedRequest, showProfile } = {}) {
           ? action(slot.recovery ? "Rechazar nuevo horario" : "Solicitar cambio", () => showRejection(slot), true)
           : action("Rechazar invitación", () => sendResponse(slot, "rejected"), true));
         article.append(actions);
+      } else if (pending && !slot.recovery && slot.competition_kind === "ladder") {
+        article.append(action("Solicitar cambio", () => showRejection(slot), true));
       }
       if (slot.kind !== "official" && slot.created_by === actor) {
         const actions = element("div", null, "actions");
@@ -467,7 +505,7 @@ export function mountReservations({ managedRequest, showProfile } = {}) {
     if (version !== requestVersion) return;
     if (managedRequest) {
       actor = next.member.id;
-      if (!showProfile(next.member)) return clear();
+      if (!showProfile(next.member, next)) return clear();
     }
     board = next;
     if (next.phoneProfile && !managedRequest) {

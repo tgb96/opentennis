@@ -1,7 +1,9 @@
+import { mountReservationsAudit } from "./reservas-historial.mjs?v=1";
+
 const endpoints = new Map([
   ["/api/v4/week", "board"], ["/api/rejection-options", "options"], ["/api/book", "book"],
   ["/api/cancel-booking", "cancel"], ["/api/respond", "respond"],
-  ["/api/reschedule-response", "answerChange"], ["/api/availability", "availability"]
+  ["/api/reschedule-response", "answerChange"], ["/api/availability", "availability"], ["/api/audit", "audit"]
 ]);
 
 const playerKey = name => name.normalize("NFD").replace(/\p{Diacritic}/gu, "").trim().toLowerCase();
@@ -32,7 +34,7 @@ export function selectGoogleAccount(auth, redirectTo) {
 }
 
 export async function setupHomeReservations(config, auth) {
-  const { mountReservations } = await import("../../piloto-reservas/pilot.mjs?v=13");
+  const { mountReservations } = await import("../../piloto-reservas/pilot.mjs?v=14");
   const $ = id => document.getElementById(id);
   const select = $("myPlayerSelect");
   const sessionBox = $("pilotSession");
@@ -92,31 +94,34 @@ export async function setupHomeReservations(config, auth) {
     return true;
   }
 
+  async function managedRequest(path, values) {
+    const expectedIdentity = identity;
+    const { data: { session }, error } = await auth.getSession();
+    if (error || !identity || identity !== expectedIdentity || session?.user.id !== expectedIdentity) {
+      throw new Error("Inicia sesión para continuar.");
+    }
+    const route = new URL(path, location.origin);
+    const response = await fetch(endpoint, {
+      method: "POST", cache: "no-store", headers: { "Content-Type": "application/json",
+        Authorization: `Bearer ${session.access_token}`, apikey: config.publishableKey },
+      body: JSON.stringify({ ...values, ...(route.searchParams.has("id") && { id: route.searchParams.get("id") }),
+        action: endpoints.get(route.pathname) })
+    });
+    if (expectedIdentity !== identity) throw new Error("La cuenta cambió. Actualiza tus reservas.");
+    const result = await response.json().catch(() => null);
+    if (!response.ok) {
+      const error = new Error(result?.error || "No se pudieron cargar las reservas.");
+      error.status = response.status;
+      error.code = result?.code;
+      throw error;
+    }
+    return result;
+  }
+
+  const paintAudit = mountReservationsAudit(values => managedRequest("/api/audit", values));
   const controller = mountReservations({
-    async managedRequest(path, values) {
-      const expectedIdentity = identity;
-      const { data: { session }, error } = await auth.getSession();
-      if (error || !identity || identity !== expectedIdentity || session?.user.id !== expectedIdentity) {
-        throw new Error("Inicia sesión para continuar.");
-      }
-      const route = new URL(path, location.origin);
-      const response = await fetch(endpoint, {
-        method: "POST", cache: "no-store", headers: { "Content-Type": "application/json",
-          Authorization: `Bearer ${session.access_token}`, apikey: config.publishableKey },
-        body: JSON.stringify({ ...values, ...(route.searchParams.has("id") && { id: route.searchParams.get("id") }),
-          action: endpoints.get(route.pathname) })
-      });
-      if (expectedIdentity !== identity) throw new Error("La cuenta cambió. Actualiza tus reservas.");
-      const result = await response.json().catch(() => null);
-      if (!response.ok) {
-        const error = new Error(result?.error || "No se pudieron cargar las reservas.");
-        error.status = response.status;
-        error.code = result?.code;
-        throw error;
-      }
-      return result;
-    },
-    showProfile(profile) {
+    managedRequest,
+    showProfile(profile, data) {
       if (returnToProfile && pendingProfile && playerKey(profile.name) !== pendingProfile) {
         const error = new Error(wrongAccountMessage);
         error.status = 403;
@@ -126,6 +131,7 @@ export async function setupHomeReservations(config, auth) {
       if (returnToProfile && goToProfile()) finishOAuth();
       paintSession();
       const ownProfile = playerKey(select.value) === playerKey(profile.name);
+      paintAudit(ownProfile && data.auditAvailable === true);
       weekly.hidden = !ownProfile;
       if (ownProfile) $("board").after(results);
       setStatus(ownProfile ? `Sesión de ${profile.name} · Piloto de reservas` : `Sesión de ${profile.name}`);
@@ -138,6 +144,7 @@ export async function setupHomeReservations(config, auth) {
     weekly.hidden = true;
     myProfile.hidden = true;
     controller.clear();
+    paintAudit(false);
     $("profileHeading").before(results);
     setStatus();
   }
@@ -147,6 +154,7 @@ export async function setupHomeReservations(config, auth) {
     if (!identity) return;
     if (member && !returnToProfile && playerKey(select.value) !== playerKey(member.name)) {
       weekly.hidden = true;
+      paintAudit(false);
       controller.clear();
       $("profileHeading").before(results);
       setStatus(`Sesión de ${member.name}`);
@@ -162,6 +170,7 @@ export async function setupHomeReservations(config, auth) {
           return;
         }
         weekly.hidden = true;
+        paintAudit(false);
         controller.clear();
         setStatus(error.message, true);
       }
