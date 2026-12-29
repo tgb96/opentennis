@@ -1,4 +1,4 @@
-const CACHE_NAME = 'open-tennis-v84-desktop-personal-panel';
+const CACHE_NAME = 'open-tennis-v85-piloto-reservas';
 
 const CORE_ASSETS = [
   './',
@@ -65,6 +65,9 @@ self.addEventListener('activate', event => {
 self.addEventListener('fetch', event => {
   const request = event.request;
   const url = new URL(request.url);
+  // Las sesiones y los regresos de Google se procesan sin guardar una copia local.
+  if (request.headers.has('authorization') || url.pathname.startsWith('/auth/v1/') ||
+      url.pathname.startsWith('/functions/v1/reservas-piloto') || url.searchParams.get('reservas') === 'volver') return;
 
   if (request.method !== 'GET') {
     return;
@@ -97,7 +100,7 @@ self.addEventListener('fetch', event => {
 
   const isCriticalAppAsset =
     url.origin === self.location.origin &&
-    (request.mode === 'navigate' || /\.(?:html|js|css|json)$/.test(url.pathname));
+    (request.mode === 'navigate' || /\.(?:html|m?js|css|json)$/.test(url.pathname));
 
   // Las pantallas y la lógica crítica buscan primero la versión publicada.
   // Así una PWA instalada recibe correcciones reglamentarias sin desinstalarse.

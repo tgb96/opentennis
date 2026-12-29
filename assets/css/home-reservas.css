@@ -1,0 +1,51 @@
+.index-page #profileHeading.with-pilot-session {
+  display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center;
+}
+.index-page #profileHeading.with-pilot-session select { width:100%;max-width:none; }
+.index-page #pilotSession { display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end; }
+.index-page :is(#pilotSession,#pilotWeekly,#board,#reservation,#rejection) button,
+.index-page #pilotMyProfile {
+  min-height:44px;padding:.5rem .7rem;border:1px solid transparent;border-radius:10px;
+  background:#10382e;color:white;font-family:inherit;font-size:.85rem;font-weight:700;line-height:1.2;cursor:pointer;
+}
+.index-page #pilotSession :is(#pilotSwitch,#pilotLogout),
+.index-page :is(#pilotWeekly,#board,#reservation,#rejection) button.secondary {
+  background:#f2e5d4;color:#63331f;border-color:#ddc6ac;
+}
+.index-page :is(#pilotSession,#pilotWeekly,#board,#reservation,#rejection) button:disabled { opacity:.55;cursor:wait; }
+.index-page :is(#pilotSession,#pilotWeekly,#board,#reservation,#rejection) button:focus-visible,
+.index-page #slots summary:focus-visible { outline:3px solid #a64623;outline-offset:2px; }
+.index-page :is(#pilotSession,#pilotWeekly,#board,#pilotMyProfile,.pilot-message,#recoveries)[hidden],
+.index-page :is(#pilotSession,#board,#reservation,#rejection) [hidden] { display:none!important; }
+.index-page .pilot-reservations { display:grid;gap:.7rem;margin-bottom:1rem; }
+.index-page #pilotWeekly { margin-bottom:.65rem; }
+.index-page .pilot-panel h2 { margin:0 0 .55rem;color:#0b2f25;font:700 1.3rem/1.15 Oswald,sans-serif; }
+.index-page .pilot-panel :is(h3,p) { margin:0; }
+.index-page .pilot-panel h3 { font-size:1rem; }
+.index-page .pilot-panel small { display:block;color:#4c665a;font-size:.84rem; }
+.index-page .pilot-panel article { border-top:1px solid #ded4bf;padding:.65rem 0; }
+.index-page .pilot-panel .slot { display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.7fr) auto;align-items:center;gap:.5rem; }
+.index-page .pilot-panel .slot time { font-weight:700; }
+.index-page .pilot-panel .phone-day { border-top:1px solid #ded4bf; }
+.index-page .pilot-panel summary { min-height:44px;padding:.6rem 0;cursor:pointer;font-weight:700; }
+.index-page .pilot-panel summary small { display:inline;margin-left:.45rem;font-weight:500; }
+.index-page .pilot-panel .actions,.index-page :is(#reservation,#rejection) .actions { display:flex;gap:.45rem;flex-wrap:wrap;margin-top:.55rem; }
+.index-page .pilot-panel .tag { display:inline-block;padding:.15rem .45rem;border-radius:20px;background:#e2eee3;color:#173e2c;font-size:.75rem; }
+.index-page .pilot-message { margin:.4rem 0;padding:.4rem .6rem;border-radius:8px;background:#e5f0e7;color:#173e2c;font-size:.82rem; }
+.index-page .pilot-message[data-error="true"],.index-page :is(#booking-error,#rejection-error) { background:#fae3d9;color:#802b19; }
+.index-page #pilotMyProfile { margin-bottom:.7rem; }
+.index-page #board .schedule-change { display:grid;gap:.5rem;margin:.45rem 0;padding:.65rem;background:#fff2df;border:1px solid #e6c69f;border-radius:12px; }
+.index-page #board .change-choice { display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.4rem .5rem;align-items:center;padding:.55rem;border-radius:9px;background:#e8f1e9; }
+.index-page #board .change-choice.original { background:#fff8eb; }
+.index-page #board .change-choice h4 { margin:0;font-size:.94rem; }
+.index-page #board .change-walkover { grid-column:1/-1;font-size:.82rem;color:#69341e; }
+.index-page #board .recovery label { display:block;margin-top:.35rem; }
+.index-page :is(#reservation,#rejection) { width:min(calc(100% - 28px),480px);border:1px solid #deceb5;border-radius:16px;background:#fff9ef;padding:1rem;color:#10382e; }
+.index-page :is(#reservation,#rejection)::backdrop { background:#092b23aa; }
+.index-page :is(#reservation,#rejection) label { display:grid;gap:.3rem;margin:.45rem 0; }
+.index-page :is(#reservation,#rejection) :is(select,input) { font:inherit;width:100%;max-width:100%;padding:.4rem; }
+@media(max-width:420px){
+  .index-page #pilotSession { max-width:170px; }
+  .index-page .pilot-panel .slot { grid-template-columns:minmax(0,.8fr) minmax(0,1.4fr); }
+  .index-page .pilot-panel .slot button { grid-column:2;justify-self:start; }
+}

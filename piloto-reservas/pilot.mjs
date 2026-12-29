@@ -1,0 +1,513 @@
+const reservationsDialogs = `
+<dialog id="reservation">
+    <form id="booking-form">
+      <h2>Reservar cancha</h2>
+      <p id="booking-slot"></p>
+      <label>Tipo de reserva
+        <select name="kind" id="booking-kind">
+          <option value="official">Partido oficial</option>
+          <option value="member">Amistoso con socio</option>
+          <option value="guest">Amistoso con invitado</option>
+        </select>
+      </label>
+      <label id="match-field">Partido <select name="matchId"></select></label>
+      <label id="member-field" hidden>Socio <select name="otherId"></select></label>
+      <label id="guest-field" hidden>Nombre del invitado (opcional) <input name="guestName" maxlength="60" autocomplete="off"></label>
+      <p id="booking-error" role="alert" hidden></p>
+      <div class="actions"><button type="button" class="secondary" id="cancel-booking">Volver</button><button>Solicitar reserva</button></div>
+    </form>
+  </dialog>
+  <dialog id="rejection" aria-labelledby="rejection-title" aria-describedby="rejection-help">
+    <form id="rejection-form">
+      <h2 id="rejection-title">Solicitar cambio de horario</h2>
+      <p id="rejection-match"></p>
+      <p id="rejection-help" class="muted"></p>
+      <label>Nuevo bloque <select name="alternateSlotId" required></select></label>
+      <p id="rejection-error" role="alert" hidden></p>
+      <div class="actions">
+        <button type="button" class="secondary" id="cancel-rejection">Volver</button>
+        <button type="button" class="secondary" id="release-only">Pedir cambio sin elegir bloque</button>
+        <button type="submit" id="send-alternate">Enviar propuesta</button>
+      </div>
+    </form>
+  </dialog>
+`;
+
+export function mountReservations({ managedRequest, showProfile } = {}) {
+  const $ = selector => document.querySelector(selector);
+  if (!$("#reservation")) document.body.insertAdjacentHTML("beforeend", reservationsDialogs);
+  const zone = "America/Santiago";
+  const dayFormat = new Intl.DateTimeFormat("es-CL", { weekday: "long", day: "numeric", month: "long", timeZone: zone });
+  const timeFormat = new Intl.DateTimeFormat("es-CL", { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: zone });
+  const labels = { proposed: "Por confirmar", confirmed: "Confirmado", accepted: "Aceptó", pending: "Sin responder", released: "Liberado" };
+  const dialog = $("#reservation");
+  const bookingForm = $("#booking-form");
+  const rejection = $("#rejection");
+  const rejectionForm = $("#rejection-form");
+  let actor = "alex";
+  let board;
+  let selectedSlot;
+  let rejectedSlot;
+  let requestVersion = 0;
+  let readSequence = 0;
+
+  function element(tag, text, css) {
+    const node = document.createElement(tag);
+    if (text != null) node.textContent = text;
+    if (css) node.className = css;
+    return node;
+  }
+
+  function dateLabel(date) {
+    const label = dayFormat.format(new Date(date.length === 10 ? `${date}T12:00:00Z` : date));
+    return label.charAt(0).toUpperCase() + label.slice(1);
+  }
+
+  function timeLabel(slot) {
+    return [slot.starts_at, slot.ends_at].map(time => timeFormat.format(new Date(time))).join(" – ");
+  }
+
+  function scheduleLabel(slot) {
+    return `${dateLabel(slot.starts_at)} · ${timeLabel(slot)} · ${slot.court}`;
+  }
+
+  async function call(path, payload) {
+    if (managedRequest) return managedRequest(path, payload);
+    const url = new URL(path, location.origin);
+    url.searchParams.set("as", actor);
+    if (!payload) url.searchParams.set("fresh", `${Date.now()}-${++readSequence}`);
+    const result = await fetch(url, { cache: "no-store", ...(payload && {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload)
+    }) });
+    const response = await result.json();
+    if (!result.ok) throw new Error(response.error || "No se pudo conectar con el piloto.");
+    return response;
+  }
+
+  function message(text, error = false) {
+    const node = $("#notice");
+    node.textContent = text || "";
+    node.dataset.error = String(error);
+    node.hidden = !text;
+  }
+
+  function action(text, onClick, secondary = false) {
+    const button = element("button", text, secondary ? "secondary" : "");
+    button.type = "button";
+    button.addEventListener("click", async () => {
+      button.disabled = true;
+      try { await onClick(); }
+      catch (error) { message(error.message, true); }
+      finally { button.disabled = false; }
+    });
+    return button;
+  }
+
+  function labelFor(slot) {
+    if (slot.match_id) {
+      return [1, 2].map(side => slot.players.filter(player => player.side === side).map(player => player.name).join(" / ")).join(" vs ");
+    }
+    const names = slot.players.map(player => player.name);
+    if (slot.kind === "guest") names.push(slot.guest_name ? `${slot.guest_name} (invitado)` : "Invitado");
+    return names.join(" vs ");
+  }
+
+  function isTournament(slot) {
+    return slot.competition_kind === "singles" || slot.competition_kind === "doubles";
+  }
+
+  function describeChange(change, proposer) {
+    const mine = change.rejected_by_id === actor;
+    const rejectionText = mine ? "Rechazaste el horario anterior" : `${change.rejected_by} rechazó el horario anterior`;
+    if (!proposer) return `${rejectionText}.`;
+    if (proposer.id === change.rejected_by_id) {
+      return `${rejectionText} y ${mine ? "propusiste" : "propuso"} este cambio.`;
+    }
+    const proposalText = proposer.id === actor ? "Propusiste este cambio" : `${proposer.name} propuso este cambio`;
+    return `${rejectionText}. ${proposalText}.`;
+  }
+
+  async function sendResponse(slot, decision, alternateSlotId) {
+    const result = await call("/api/respond", { id: slot.booking_id, decision, alternateSlotId });
+    if (rejection.open) rejection.close();
+    if (result.status === "change_pending") {
+      await refresh("Solicitud enviada. El partido conserva su horario original hasta que responda tu rival.");
+    } else if (result.alternateBookingId) {
+      await refresh("Bloque anterior liberado. Tu rival ya puede responder al nuevo horario.");
+    } else if (result.status === "released") {
+      await refresh(slot.match_id ? "Bloque liberado. Puedes indicar tus fechas en Mis recuperaciones." : "Bloque liberado para otra reserva.");
+    } else {
+      await refresh(result.status === "confirmed" ? "Horario confirmado por ambos." : "Aceptaste el horario. Falta la respuesta del otro socio.");
+    }
+  }
+
+  async function answerChange(request, decision) {
+    const result = await call("/api/reschedule-response", { id: request.id, decision });
+    const messages = {
+      original_confirmed: "Cambio rechazado. El partido quedó confirmado en su horario original.",
+      changed: "Cambio aceptado. El nuevo horario quedó confirmado y la cancha anterior se liberó.",
+      recovery_open: "Cambio aceptado. La cancha anterior se liberó y ya pueden indicar fechas en Mis recuperaciones."
+    };
+    await refresh(messages[result.status]);
+  }
+
+  async function showRejection(slot) {
+    const days = await call(`/api/rejection-options?id=${encodeURIComponent(slot.booking_id)}`);
+    rejectedSlot = slot;
+    $("#rejection-match").textContent = `${labelFor(slot)} · ${scheduleLabel(slot)}`;
+    $("#rejection-help").textContent = slot.recovery
+      ? "El otro jugador podrá responder al nuevo bloque que propongas."
+      : "El horario original sigue reservado hasta que tu rival acepte el cambio. Si lo rechaza, ese será el horario confirmado.";
+    $("#release-only").textContent = slot.recovery ? "Rechazar sin proponer" : "Pedir cambio sin elegir bloque";
+    $("#rejection-error").hidden = true;
+    const select = rejectionForm.elements.alternateSlotId;
+    select.replaceChildren(new Option("Elige fecha, hora y cancha", ""));
+    for (const { day, slots } of days) {
+      const group = element("optgroup");
+      group.label = dateLabel(day);
+      if (!slots.length) {
+        const empty = new Option("Sin bloques disponibles", "");
+        empty.disabled = true;
+        group.append(empty);
+      }
+      group.append(...slots.map(block => new Option(`${timeLabel(block)} · ${block.court}`, block.id)));
+      select.append(group);
+    }
+    $("#send-alternate").disabled = !days.some(day => day.slots.length);
+    rejection.showModal();
+  }
+
+  function renderChangeRequest(article, slot) {
+    const request = slot.request;
+    const mine = request.requester_id === actor;
+    const summary = element("div", null, "schedule-change");
+    if (request.status === "rejected") {
+      summary.append(element("p", "Cambio rechazado · Horario original confirmado"),
+        element("small", scheduleLabel(slot), "new-time"),
+        element("small", mine
+          ? "Si no te presentas y tu rival sí, pierdes por W/O."
+          : `Si ${request.requester} no se presenta y tú sí, ganas por W/O.`));
+      article.append(summary);
+      return;
+    }
+    const hasProposedTime = Boolean(request.starts_at);
+    if (mine) {
+      summary.append(element("p", "Solicitaste un cambio de horario"),
+        element("small", `Horario original · ${scheduleLabel(slot)}`),
+        element("small", hasProposedTime ? `Horario propuesto · ${scheduleLabel(request)}` : "Nuevo bloque por acordar", "new-time"));
+      article.append(summary);
+      article.append(element("small", "El horario original sigue reservado mientras responde tu rival."));
+      return;
+    }
+
+    summary.classList.add("change-alert");
+    const explanation = element("p", null, "change-intro");
+    explanation.append(element("strong", request.requester), document.createTextNode(hasProposedTime
+      ? " no puede en el horario original y te propone jugar en otro bloque."
+      : " no puede en el horario original y quiere acordar otro día."));
+    const accept = action("Aceptar", () => answerChange(request, "accepted"));
+    accept.setAttribute("aria-label", "Aceptar el cambio de horario");
+    const reject = action("Rechazar", () => answerChange(request, "rejected"), true);
+    reject.setAttribute("aria-label", "Rechazar el cambio y mantener el horario original");
+
+    const alternative = changeChoice("Horario propuesto", hasProposedTime ? request : null, accept, "alternative");
+    const original = changeChoice("Mantener el original", slot, reject, "original");
+    const walkover = element("p", null, "change-walkover");
+    walkover.append(document.createTextNode(`Si tú llegas y ${request.requester} no, `), element("strong", "ganas por walkover (W/O)."));
+    original.append(walkover);
+    summary.append(element("h3", "¿Cambiamos el horario?"), explanation, alternative, original);
+    article.append(summary);
+  }
+
+  function changeChoice(title, block, button, style) {
+    const card = element("div", null, `change-choice ${style}`);
+    const details = element("div", null, "change-choice-details");
+    details.append(element("h4", title));
+    if (block) {
+      details.append(element("small", dateLabel(block.starts_at)),
+        element("p", `${timeLabel(block)} · ${block.court}`, "change-time"));
+    } else {
+      details.append(element("small", "Eligen un nuevo bloque después de aceptar."));
+    }
+    card.append(details, button);
+    return card;
+  }
+
+  function renderProposals() {
+    const root = $("#proposals");
+    root.replaceChildren();
+    const mine = board.slots.filter(slot => slot.status !== "held" && slot.players.some(player => player.id === actor));
+    if (!mine.length) root.append(element("p", "No tienes reservas en esta agenda.", "muted"));
+    for (const slot of mine) {
+      const article = element("article", null, "proposal");
+      const pending = slot.status === "proposed";
+      const needsMyAnswer = pending && slot.players.find(player => player.id === actor).decision === "pending";
+      article.append(element("h3", slot.competition || "Amistoso"), element("p", labelFor(slot)));
+      if (slot.request) {
+        renderChangeRequest(article, slot);
+        root.append(article);
+        continue;
+      }
+      if (slot.change) {
+        const proposer = slot.players.find(player => player.id === slot.created_by);
+        const summary = element("div", null, "schedule-change");
+        summary.append(element("p", describeChange(slot.change, proposer)),
+          element("small", `Horario anterior · ${scheduleLabel(slot.change)}`),
+          element("small", `Nuevo horario · ${scheduleLabel(slot)}`, "new-time"));
+        article.append(summary);
+      } else {
+        article.append(element("small", scheduleLabel(slot)));
+      }
+      const statusLabel = isTournament(slot) ? "Horario fijo" : slot.change && pending ? "Cambio por confirmar" : labels[slot.status];
+      article.append(element("span", statusLabel, `tag ${slot.status}`));
+      if (isTournament(slot)) article.append(element("small", "W/O en caso de inasistencia."));
+      if (pending && slot.change) {
+        if (needsMyAnswer && slot.change.viewer_accepted) {
+          article.append(element("small", "Habías aceptado el horario anterior. Confirma si te acomoda el nuevo."));
+        } else if (!needsMyAnswer) {
+          const waitingFor = slot.players.filter(player => player.decision === "pending").map(player => player.name).join(", ");
+          article.append(element("small", `Esperando respuesta de ${waitingFor}.`));
+        }
+      } else if (pending) {
+        article.append(element("small", slot.players.map(player => `${player.name}: ${labels[player.decision]}`).join(" · ")));
+      }
+      if (!isTournament(slot) && needsMyAnswer) {
+        const actions = element("div", null, "actions");
+        actions.append(action(slot.change ? "Aceptar nuevo horario" : "Aceptar horario", () => sendResponse(slot, "accepted")), slot.competition_kind === "ladder"
+          ? action(slot.recovery ? "Rechazar nuevo horario" : "Solicitar cambio", () => showRejection(slot), true)
+          : action("Rechazar invitación", () => sendResponse(slot, "rejected"), true));
+        article.append(actions);
+      }
+      if (slot.kind !== "official" && slot.created_by === actor) {
+        const actions = element("div", null, "actions");
+        actions.append(action("Cancelar reserva", async () => {
+          if (!window.confirm("¿Cancelar la reserva y liberar la cancha?")) return;
+          await call("/api/cancel-booking", { id: slot.booking_id });
+          await refresh("Reserva cancelada. La cancha quedó libre.");
+        }, true));
+        article.append(actions);
+      }
+      root.append(article);
+    }
+  }
+
+  function renderRecoveries() {
+    const root = $("#recoveries");
+    root.replaceChildren();
+    root.closest("section").hidden = !board.recoveries.length;
+    for (const recovery of board.recoveries) {
+      const article = element("article", null, "recovery");
+      article.append(element("h3", recovery.label), element("p", recovery.competition, "muted"));
+      if (recovery.change) {
+        const summary = element("div", null, "schedule-change");
+        summary.append(element("p", describeChange(recovery.change)), element("small", `Horario anterior · ${scheduleLabel(recovery.change)}`));
+        article.append(summary);
+      }
+      const boxes = [];
+      for (const date of recovery.dates) {
+        const item = element("label");
+        const box = element("input");
+        box.type = "checkbox";
+        box.value = date.day;
+        box.checked = date.mine;
+        boxes.push(box);
+        item.append(box, document.createTextNode(dateLabel(date.day)));
+        if (date.common) item.append(element("span", " Disponible para todos", "tag confirmed"));
+        article.append(item);
+      }
+      const actions = element("div", null, "actions");
+      actions.append(action("Guardar disponibilidad", async () => {
+        await call("/api/availability", { id: recovery.id, dates: boxes.filter(box => box.checked).map(box => box.value) });
+        await refresh("Disponibilidad guardada.");
+      }));
+      article.append(actions);
+      root.append(article);
+    }
+  }
+
+  function renderSlots() {
+    const root = $("#slots");
+    const openDays = new Set([...root.querySelectorAll("details[open]")].map(section => section.dataset.day));
+    root.replaceChildren();
+    let activeDay, container;
+    const compact = Boolean(board.phoneProfile || managedRequest);
+    const freeByDay = new Map();
+    if (compact) {
+      for (const slot of board.slots) {
+        const day = dateLabel(slot.starts_at);
+        if (!slot.booking_id && !slot.priorityMatch) freeByDay.set(day, (freeByDay.get(day) || 0) + 1);
+      }
+    }
+    for (const slot of board.slots) {
+      const day = dateLabel(slot.starts_at);
+      if (activeDay !== day) {
+        if (compact) {
+          container = element("details", null, "phone-day");
+          container.dataset.day = day;
+          container.open = openDays.has(day);
+          const title = element("summary", day);
+          const free = freeByDay.get(day) || 0;
+          title.append(element("small", free === 1 ? "1 bloque libre" : `${free} bloques libres`));
+          container.append(title);
+          root.append(container);
+        } else {
+          root.append(element("h3", day, "day-title"));
+          container = root;
+        }
+        activeDay = day;
+      }
+      const article = element("article", null, "slot");
+      const time = element("div");
+      time.append(element("time", timeLabel(slot)), element("small", slot.court));
+      const details = element("div");
+      if (slot.status === "held") {
+        details.append(element("h3", "Bloque reservado provisionalmente"));
+      } else if (slot.booking_id) {
+        details.append(element("h3", labelFor(slot)));
+        details.append(element("small", [slot.competition || "Amistoso", slot.round_label].filter(Boolean).join(" · ")),
+          element("span", isTournament(slot) ? "Horario fijo" : labels[slot.status], `tag ${slot.status}`));
+      } else {
+        details.append(element("h3", slot.priorityMatch ? "Prioridad de recuperación" : "Bloque libre"));
+        if (slot.priorityMatch) details.append(element("small", "Hay un partido con disponibilidad en común para este horario."));
+      }
+      article.append(time, details);
+      if (!slot.booking_id && (!slot.priorityMatch || board.matches.some(match => match.id === slot.priorityMatch))) {
+        article.append(action(slot.priorityMatch ? "Recuperar aquí" : "Reservar", () => showBooking(slot)));
+      }
+      container.append(article);
+    }
+  }
+
+  function populateSelect(select, options, value) {
+    select.replaceChildren(...options.map(item => new Option(item.label, item.id)));
+    if (value) select.value = value;
+  }
+
+  function bookingFields() {
+    const fields = { official: ["match-field", "matchId"], member: ["member-field", "otherId"], guest: ["guest-field", "guestName"] };
+    for (const [kind, [label, name]] of Object.entries(fields)) {
+      const visible = bookingForm.elements.kind.value === kind;
+      $(`#${label}`).hidden = !visible;
+      bookingForm.elements[name].disabled = !visible;
+      bookingForm.elements[name].required = visible && kind !== "guest";
+    }
+  }
+
+  function showBooking(slot) {
+    selectedSlot = slot;
+    $("#booking-slot").textContent = scheduleLabel(slot);
+    $("#booking-error").hidden = true;
+    bookingForm.reset();
+    const matches = board.matches.filter(match => !slot.priorityMatch || slot.priorityMatch === match.id);
+    populateSelect(bookingForm.elements.matchId, matches.map(match => ({
+      id: match.id, label: `${match.competition} · ${match.label}`
+    })));
+    populateSelect(bookingForm.elements.otherId, board.accounts.filter(person => person.id !== actor)
+      .map(person => ({ id: person.id, label: person.name })));
+    for (const option of bookingForm.elements.kind.options) {
+      option.disabled = slot.priorityMatch ? option.value !== "official" : option.value === "official" && !matches.length;
+    }
+    bookingForm.elements.kind.value = matches.length ? "official" : "member";
+    bookingFields();
+    dialog.showModal();
+  }
+
+  async function refresh(text) {
+    const version = ++requestVersion;
+    const next = await call("/api/v4/week");
+    if (version !== requestVersion) return;
+    if (managedRequest) {
+      actor = next.member.id;
+      if (!showProfile(next.member)) return clear();
+    }
+    board = next;
+    if (next.phoneProfile && !managedRequest) {
+      if (!document.body.classList.contains("phone-pilot")) {
+        document.body.classList.add("phone-pilot");
+        $(".account").hidden = true;
+        $("#demo-note").textContent = `${next.phoneProfile} · Perfil de prueba`;
+        $(".schedule h2").textContent = "Programación semanal";
+        $(".personal h2").textContent = "Mis reservas";
+        $("#board").prepend($(".schedule"));
+      }
+    } else if (!managedRequest) {
+      populateSelect($("#account"), next.accounts.map(person => ({ id: person.id, label: person.name })), actor);
+    }
+    renderProposals();
+    renderRecoveries();
+    renderSlots();
+    $("#loading").hidden = true;
+    $("#board").hidden = false;
+    message(text);
+  }
+
+  function clear() {
+    requestVersion++;
+    board = null;
+    selectedSlot = rejectedSlot = null;
+    if (dialog.open) dialog.close();
+    if (rejection.open) rejection.close();
+    for (const selector of ["#slots", "#proposals", "#recoveries"]) $(selector).replaceChildren();
+    $("#board").hidden = true;
+    $("#loading").hidden = true;
+    message();
+  }
+
+  $("#account")?.addEventListener("change", async event => {
+    actor = event.target.value;
+    $("#board").hidden = true;
+    $("#loading").hidden = false;
+    try { await refresh(); }
+    catch (error) { message(error.message, true); }
+  });
+  $("#booking-kind").addEventListener("change", bookingFields);
+  $("#cancel-booking").addEventListener("click", () => dialog.close());
+  $("#cancel-rejection").addEventListener("click", () => rejection.close());
+  async function submitRejection(alternateSlotId) {
+    const submit = $("#send-alternate");
+    const release = $("#release-only");
+    const wasDisabled = submit.disabled;
+    submit.disabled = release.disabled = true;
+    $("#rejection-error").hidden = true;
+    try {
+      await sendResponse(rejectedSlot, "rejected", alternateSlotId);
+    } catch (error) {
+      const target = $("#rejection-error");
+      target.textContent = error.message;
+      target.hidden = false;
+    } finally {
+      release.disabled = false;
+      submit.disabled = wasDisabled;
+    }
+  }
+  rejectionForm.addEventListener("submit", event => {
+    event.preventDefault();
+    submitRejection(rejectionForm.elements.alternateSlotId.value);
+  });
+  $("#release-only").addEventListener("click", () => submitRejection());
+  bookingForm.addEventListener("submit", async event => {
+    event.preventDefault();
+    const submit = bookingForm.querySelector('button:not([type="button"])');
+    submit.disabled = true;
+    try {
+      const form = Object.fromEntries(new FormData(bookingForm));
+      const result = await call("/api/book", { ...form, slotId: selectedSlot.id });
+      dialog.close();
+      await refresh(result.status === "confirmed" ? "Reserva confirmada." : "Reserva propuesta. Falta la confirmación de los demás.");
+    } catch (error) {
+      const target = $("#booking-error");
+      target.textContent = error.message;
+      target.hidden = false;
+    } finally {
+      submit.disabled = false;
+    }
+  });
+
+  if (!managedRequest) refresh().catch(error => {
+    $("#loading").hidden = true;
+    message(error.message, true);
+  });
+  return { refresh, clear };
+}
+
+if (typeof document !== "undefined" && document.getElementById("account")) mountReservations();
