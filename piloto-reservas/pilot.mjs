@@ -80,7 +80,8 @@ export function mountReservations({ managedRequest, showProfile } = {}) {
       method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload)
     }) });
     const response = await result.json();
-    if (!result.ok) throw new Error(response.error || "No se pudo conectar con el piloto.");
+    if (!result.ok) throw Object.assign(new Error(response.error || "No se pudo conectar con el piloto."),
+      { status: result.status, code: response.code });
     return response;
   }
 
@@ -131,13 +132,13 @@ export function mountReservations({ managedRequest, showProfile } = {}) {
     const result = await call("/api/respond", { id: slot.booking_id, decision, alternateSlotId });
     if (rejection.open) rejection.close();
     if (result.status === "change_pending") {
-      await refresh("Solicitud enviada. El partido conserva su horario original hasta que responda tu rival.");
+      await refreshAfterAction("Solicitud enviada. El partido conserva su horario original hasta que responda tu rival.");
     } else if (result.alternateBookingId) {
-      await refresh("Bloque anterior liberado. Tu rival ya puede responder al nuevo horario.");
+      await refreshAfterAction("Bloque anterior liberado. Tu rival ya puede responder al nuevo horario.");
     } else if (result.status === "released") {
-      await refresh(slot.match_id ? "Bloque liberado. Puedes indicar tus fechas en Mis recuperaciones." : "Bloque liberado para otra reserva.");
+      await refreshAfterAction(slot.match_id ? "Bloque liberado. Puedes indicar tus fechas en Mis recuperaciones." : "Bloque liberado para otra reserva.");
     } else {
-      await refresh(result.status === "confirmed" ? "Horario confirmado por ambos." : "Aceptaste el horario. Falta la respuesta del otro socio.");
+      await refreshAfterAction(result.status === "confirmed" ? "Horario confirmado por ambos." : "Aceptaste el horario. Falta la respuesta del otro socio.");
     }
   }
 
@@ -148,7 +149,7 @@ export function mountReservations({ managedRequest, showProfile } = {}) {
       changed: "Cambio aceptado. El nuevo horario quedó confirmado y la cancha anterior se liberó.",
       recovery_open: "Cambio aceptado. La cancha anterior se liberó y ya pueden indicar fechas en Mis recuperaciones."
     };
-    await refresh(messages[result.status]);
+    await refreshAfterAction(messages[result.status]);
   }
 
   async function showRejection(slot) {
@@ -160,6 +161,11 @@ export function mountReservations({ managedRequest, showProfile } = {}) {
       : "El horario original sigue reservado hasta que tu rival acepte el cambio. Si lo rechaza, ese será el horario confirmado.";
     $("#release-only").textContent = slot.recovery ? "Rechazar sin proponer" : "Pedir cambio sin elegir bloque";
     $("#rejection-error").hidden = true;
+    populateRejectionOptions(days);
+    rejection.showModal();
+  }
+
+  function populateRejectionOptions(days) {
     const select = rejectionForm.elements.alternateSlotId;
     select.replaceChildren(new Option("Elige fecha, hora y cancha", ""));
     for (const { day, slots } of days) {
@@ -173,8 +179,9 @@ export function mountReservations({ managedRequest, showProfile } = {}) {
       group.append(...slots.map(block => new Option(`${timeLabel(block)} · ${block.court}`, block.id)));
       select.append(group);
     }
-    $("#send-alternate").disabled = !days.some(day => day.slots.length);
-    rejection.showModal();
+    const available = days.some(day => day.slots.length);
+    $("#send-alternate").disabled = !available;
+    return available;
   }
 
   function renderChangeRequest(article, slot) {
@@ -283,7 +290,7 @@ export function mountReservations({ managedRequest, showProfile } = {}) {
         actions.append(action("Cancelar reserva", async () => {
           if (!window.confirm("¿Cancelar la reserva y liberar la cancha?")) return;
           await call("/api/cancel-booking", { id: slot.booking_id });
-          await refresh("Reserva cancelada. La cancha quedó libre.");
+          await refreshAfterAction("Reserva cancelada.");
         }, true));
         article.append(actions);
       }
@@ -437,6 +444,8 @@ export function mountReservations({ managedRequest, showProfile } = {}) {
     selectedSlot = slot;
     $("#booking-slot").textContent = scheduleLabel(slot);
     $("#booking-error").hidden = true;
+    $("#cancel-booking").textContent = "Volver";
+    bookingForm.querySelector('button:not([type="button"])').disabled = false;
     bookingForm.reset();
     const matches = board.matches.filter(match => !slot.priorityMatch || slot.priorityMatch === match.id);
     populateSelect(bookingForm.elements.matchId, matches.map(match => ({
@@ -481,6 +490,11 @@ export function mountReservations({ managedRequest, showProfile } = {}) {
     message(text);
   }
 
+  async function refreshAfterAction(text) {
+    try { await refresh(text); }
+    catch { message(`${text} Actualiza la agenda para ver los horarios vigentes.`, true); }
+  }
+
   function clear() {
     requestVersion++;
     board = null;
@@ -506,18 +520,28 @@ export function mountReservations({ managedRequest, showProfile } = {}) {
   async function submitRejection(alternateSlotId) {
     const submit = $("#send-alternate");
     const release = $("#release-only");
-    const wasDisabled = submit.disabled;
+    let keepDisabled = submit.disabled;
+    const slot = rejectedSlot;
     submit.disabled = release.disabled = true;
     $("#rejection-error").hidden = true;
     try {
-      await sendResponse(rejectedSlot, "rejected", alternateSlotId);
+      await sendResponse(slot, "rejected", alternateSlotId);
     } catch (error) {
       const target = $("#rejection-error");
       target.textContent = error.message;
       target.hidden = false;
+      if (error.status === 409 && alternateSlotId) {
+        rejectionForm.elements.alternateSlotId.value = "";
+        try {
+          const days = await call(`/api/rejection-options?id=${encodeURIComponent(slot.booking_id)}`);
+          if (rejection.open && rejectedSlot === slot) keepDisabled = !populateRejectionOptions(days);
+        } catch {
+          // Keep the original explanation if the list cannot be refreshed.
+        }
+      }
     } finally {
       release.disabled = false;
-      submit.disabled = wasDisabled;
+      submit.disabled = keepDisabled;
     }
   }
   rejectionForm.addEventListener("submit", event => {
@@ -528,18 +552,29 @@ export function mountReservations({ managedRequest, showProfile } = {}) {
   bookingForm.addEventListener("submit", async event => {
     event.preventDefault();
     const submit = bookingForm.querySelector('button:not([type="button"])');
+    const back = $("#cancel-booking");
+    let keepDisabled = false;
     submit.disabled = true;
+    back.disabled = true;
+    $("#booking-error").hidden = true;
     try {
       const form = Object.fromEntries(new FormData(bookingForm));
       const result = await call("/api/book", { ...form, slotId: selectedSlot.id });
       dialog.close();
-      await refresh(result.status === "confirmed" ? "Reserva confirmada." : "Reserva propuesta. Falta la confirmación de los demás.");
+      await refreshAfterAction(result.status === "confirmed" ? "Reserva confirmada." : "Reserva propuesta. Falta la confirmación de los demás.");
     } catch (error) {
       const target = $("#booking-error");
       target.textContent = error.message;
       target.hidden = false;
+      if (["slot_taken", "slot_priority", "match_booked"].includes(error.code)) {
+        keepDisabled = true;
+        back.textContent = "Volver a la agenda";
+        await refresh().catch(() => {});
+      }
     } finally {
-      submit.disabled = false;
+      submit.disabled = keepDisabled;
+      back.disabled = false;
+      if (keepDisabled && dialog.open) back.focus();
     }
   });
 

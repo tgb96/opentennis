@@ -32,7 +32,7 @@ export function selectGoogleAccount(auth, redirectTo) {
 }
 
 export async function setupHomeReservations(config, auth) {
-  const { mountReservations } = await import("../../piloto-reservas/pilot.mjs?v=12");
+  const { mountReservations } = await import("../../piloto-reservas/pilot.mjs?v=13");
   const $ = id => document.getElementById(id);
   const select = $("myPlayerSelect");
   const sessionBox = $("pilotSession");
@@ -111,6 +111,7 @@ export async function setupHomeReservations(config, auth) {
       if (!response.ok) {
         const error = new Error(result?.error || "No se pudieron cargar las reservas.");
         error.status = response.status;
+        error.code = result?.code;
         throw error;
       }
       return result;
