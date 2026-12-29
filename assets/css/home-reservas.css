@@ -8,7 +8,7 @@
   min-height:44px;padding:.5rem .7rem;border:1px solid transparent;border-radius:10px;
   background:#10382e;color:white;font-family:inherit;font-size:.85rem;font-weight:700;line-height:1.2;cursor:pointer;
 }
-.index-page #pilotSession :is(#pilotSwitch,#pilotLogout),
+.index-page #pilotSession #pilotLogout,
 .index-page :is(#pilotWeekly,#board,#reservation,#rejection) button.secondary {
   background:#f2e5d4;color:#63331f;border-color:#ddc6ac;
 }
