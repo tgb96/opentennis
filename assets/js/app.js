@@ -98,7 +98,7 @@
     // La vista se dibuja inmediatamente con la copia local para sentirse rápida.
     // Si en segundo plano llegó una versión distinta, se redibuja una sola vez
     // con todos los datos recién guardados.
-    if (!detail || !detail.changed || !detail.hadCompleteCache || dataReloadTimer) return;
+    if (!detail || !detail.changed || !detail.hadCompleteCache || dataReloadTimer || document.body.classList.contains('ot27-active')) return;
 
     const lastReload = Number(sessionStorage.getItem('openTennisDataReloadAt') || 0);
     if (Date.now() - lastReload < 5000) return;
@@ -355,6 +355,7 @@
     };
 
     function handleBackGesture(event) {
+      if (document.body.classList.contains('ot27-active')) return;
       if (completePendingNavigation()) {
         return;
       }

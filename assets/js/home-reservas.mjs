@@ -1,9 +1,10 @@
-import { mountReservationsAudit } from "./reservas-historial.mjs?v=3";
+import { mountReservationsAudit } from "./reservas-historial.mjs?v=4";
 
 const endpoints = new Map([
   ["/api/v4/week", "board"], ["/api/rejection-options", "options"], ["/api/book", "book"],
   ["/api/cancel-booking", "cancel"], ["/api/respond", "respond"],
-  ["/api/reschedule-response", "answerChange"], ["/api/availability", "availability"], ["/api/audit", "audit"]
+  ["/api/reschedule-response", "answerChange"], ["/api/availability", "availability"], ["/api/audit", "audit"],
+  ["/api/results", "results"], ["/api/propose-result", "proposeResult"], ["/api/confirm-result", "confirmResult"]
 ]);
 
 const playerKey = name => name.normalize("NFD").replace(/\p{Diacritic}/gu, "").trim().toLowerCase();
@@ -61,6 +62,33 @@ export async function setupHomeReservations(config, auth, renderer = loadReserva
   let lastLoadedAt = 0;
   let member = null;
   let signingOut = false;
+  let view2027;
+  let load2027;
+  let viewData;
+
+  function show2027(profile, data) {
+    viewData = profile && config.app2027Profile && playerKey(profile.name) === playerKey(config.app2027Profile)
+      ? { profile, data, identity }
+      : null;
+    if (!viewData) {
+      view2027?.close();
+      return;
+    }
+    if (view2027) {
+      view2027.show(profile, data);
+      return;
+    }
+    load2027 ||= import("./piloto-2027.mjs?v=1").then(({ mountPilot2027 }) => {
+      view2027 = mountPilot2027({
+        nodes: { weekly, board, results, status, profile: $("profileHeading"), personal: $("myOpenTennisContent"), audit: $("pilotAudit") },
+        request: managedRequest
+      });
+      if (viewData && viewData.identity === identity) view2027.show(viewData.profile, viewData.data);
+    }).catch(() => {
+      load2027 = null;
+      setStatus("No se pudo abrir la vista 2027. Intenta actualizar.", true);
+    });
+  }
 
   function selectedProfile() {
     if (select.options[0]?.disabled) {
@@ -72,6 +100,7 @@ export async function setupHomeReservations(config, auth, renderer = loadReserva
   function placeAgenda(visible, loading = false) {
     weekly.hidden = !visible;
     waiting.hidden = !loading;
+    if (view2027?.open) return;
     if (visible) {
       if (results.previousElementSibling !== board) board.after(results);
     } else if (results.nextElementSibling !== $("profileHeading")) {
@@ -123,7 +152,7 @@ export async function setupHomeReservations(config, auth, renderer = loadReserva
     const expectedIdentity = identity;
     const route = new URL(path, location.origin);
     let session = currentSession;
-    if (route.pathname !== "/api/v4/week" || !(session?.expires_at > Date.now() / 1000 + 30)) {
+    if (!["/api/v4/week", "/api/results"].includes(route.pathname) || !(session?.expires_at > Date.now() / 1000 + 30)) {
       const { data, error } = await auth.getSession();
       session = error ? null : data.session;
     }
@@ -163,11 +192,13 @@ export async function setupHomeReservations(config, auth, renderer = loadReserva
       paintAudit(ownProfile && data.auditAvailable === true);
       placeAgenda(ownProfile);
       setStatus(ownProfile ? `Sesión de ${profile.name} · Piloto de reservas` : `Sesión de ${profile.name}`);
+      show2027(ownProfile ? profile : null, data);
       return ownProfile;
     }
   });
 
   function resetProfile() {
+    show2027(null);
     member = null;
     refreshing = null;
     lastLoadedAt = 0;
@@ -183,6 +214,7 @@ export async function setupHomeReservations(config, auth, renderer = loadReserva
     if (!identity) return;
     const selected = selectedProfile();
     if (member && !returnToProfile && selected !== playerKey(member.name)) {
+      show2027(null);
       if (!weekly.hidden || refreshing) {
         refreshing = null;
         placeAgenda(false);
@@ -206,6 +238,7 @@ export async function setupHomeReservations(config, auth, renderer = loadReserva
         await leave(error.status === 403 ? wrongAccountMessage : "No se pudo validar esta sesión. Entra con el correo asignado a tu perfil.");
         return;
       }
+      show2027(null);
       placeAgenda(false);
       paintAudit(false);
       controller.clear();

@@ -2047,6 +2047,7 @@
           <div class="final-winner" id="finalWinner"></div>
           <div class="final-result" id="finalResult"></div>
           <div class="final-preview" id="finalPreview"></div>
+          <button class="green-btn" id="submitOfficialScore" type="button" style="display:none">Enviar resultado para confirmar</button>
           <div class="final-actions">
             <button class="green-btn" id="shareImageBtn" type="button">Compartir imagen</button>
             <button class="orange-btn" id="shareWhatsAppBtn" type="button">Compartir resultado por WhatsApp</button>
@@ -2236,6 +2237,8 @@
       ]
     };
 
+    const pilotFrame = window.parent !== window ? window.frameElement : null;
+    const pilotMatch = pilotFrame?.openTennisOfficialMatch;
     const STORAGE_KEY = "openTennisMarcadorStateV2";
     const MATCH_INACTIVITY_LIMIT_MS = 30 * 60 * 1000;
     const POINT_LABELS = ["0", "15", "30", "40"];
@@ -2340,14 +2343,9 @@
       try {
         const savedAt = new Date();
 
-        localStorage.setItem(
-          STORAGE_KEY,
-          JSON.stringify({
-            version: 2,
-            savedAt: savedAt.toISOString(),
-            history
-          })
-        );
+        const data = JSON.stringify({ version: 2, savedAt: savedAt.toISOString(), history });
+        if (pilotMatch) pilotFrame.openTennisMarkerDrafts.set(pilotMatch.id, data);
+        else localStorage.setItem(STORAGE_KEY, data);
 
         scheduleInactivityExpiration(savedAt.getTime());
       } catch (error) {
@@ -2359,7 +2357,8 @@
       clearInactivityTimer();
 
       try {
-        localStorage.removeItem(STORAGE_KEY);
+        if (pilotMatch) pilotFrame.openTennisMarkerDrafts.delete(pilotMatch.id);
+        else localStorage.removeItem(STORAGE_KEY);
       } catch (error) {}
     }
 
@@ -2386,7 +2385,7 @@
       clearInactivityTimer();
 
       try {
-        const raw = localStorage.getItem(STORAGE_KEY);
+        const raw = pilotMatch ? pilotFrame.openTennisMarkerDrafts.get(pilotMatch.id) : localStorage.getItem(STORAGE_KEY);
         if (!raw) return;
 
         const data = JSON.parse(raw);
@@ -2405,7 +2404,7 @@
 
     function loadSavedMatch() {
       try {
-        const raw = localStorage.getItem(STORAGE_KEY);
+        const raw = pilotMatch ? pilotFrame.openTennisMarkerDrafts.get(pilotMatch.id) : localStorage.getItem(STORAGE_KEY);
         if (!raw) return null;
 
         const data = JSON.parse(raw);
@@ -3027,7 +3026,7 @@
 
       const state = createInitialState();
       state.category = category;
-      state.players = [pA, pB];
+      state.players = pilotMatch ? [pilotMatch.a, pilotMatch.b] : [pA, pB];
       state.matchId = prefilledMatchId;
       state.log = [{ text: "Partido iniciado: " + pA + " vs " + pB, type: "info" }];
 
@@ -3681,7 +3680,10 @@
         finalCard.classList.add("visible");
         document.getElementById("finalWinner").textContent = getPlayerLabel(state, state.matchWinner);
         document.getElementById("finalResult").textContent = generateResultText(state);
-        document.getElementById("finalPreview").textContent = "Envía el resultado por WhatsApp y luego el administrador podrá registrarlo en la planilla.";
+        document.getElementById("finalPreview").textContent = pilotMatch
+          ? "El resultado queda pendiente hasta que lo confirme el otro lado."
+          : "Envía el resultado por WhatsApp y luego el administrador podrá registrarlo en la planilla.";
+        if (pilotMatch) document.getElementById("submitOfficialScore").style.display = "";
       } else {
         finalCard.classList.remove("visible");
       }
@@ -3767,6 +3769,17 @@
       document.getElementById("copyResultBtn").addEventListener("click", copyResult);
       document.getElementById("shareImageBtn").addEventListener("click", shareResultImage);
       document.getElementById("shareWhatsAppBtn").addEventListener("click", shareWhatsAppText);
+      if (pilotMatch) document.getElementById("submitOfficialScore").addEventListener("click", async event => {
+        const button = event.currentTarget;
+        const state = getState();
+        if (state.matchWinner === null || state.matchId !== pilotMatch.id) return;
+        button.disabled = true;
+        const score = state.sets.slice(0, 2).map(set => set.games);
+        if (state.sets[2].winner !== null) score.push(state.sets[2].superTiebreakPoints);
+        try { await pilotFrame.openTennisSubmitScore(state.matchId, score); }
+        catch (error) { showToast(error.message); }
+        finally { button.disabled = false; }
+      });
 
       document.addEventListener("visibilitychange", () => {
         if (!document.hidden) checkInactivityExpiration();
@@ -3854,8 +3867,18 @@
         requestedPlayer1 !== requestedPlayer2;
 
       document.getElementById("categorySelect").value = hasRequestedMatch ? requestedCategory : "A";
-      populatePlayers(hasRequestedMatch ? requestedCategory : "A", requestedPlayer1, requestedPlayer2);
-      prefilledMatchId = hasRequestedMatch ? String(params.get("partido") || "") : "";
+      populatePlayers(hasRequestedMatch ? requestedCategory : "A", pilotMatch?.a || requestedPlayer1, pilotMatch?.b || requestedPlayer2);
+      prefilledMatchId = pilotMatch?.id || (hasRequestedMatch ? String(params.get("partido") || "") : "");
+      if (pilotMatch) {
+        for (const side of ["A", "B"]) {
+          const fields = getPlayerSetupElements(side);
+          fields.select.disabled = true;
+          fields.input.disabled = true;
+        }
+        document.getElementById("categorySelect").disabled = true;
+        document.querySelector(".scoreboard-info strong").textContent = "Marcador de un partido oficial";
+        document.querySelector(".scoreboard-info p").textContent = "Puedes enviar el resultado al terminar. El otro lado debe confirmarlo.";
+      }
 
       const savedHistory = hasRequestedMatch ? null : loadSavedMatch();
 

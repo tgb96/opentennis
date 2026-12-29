@@ -9,7 +9,8 @@ const actions = {
   reject_alternative: "Rechazó una alternativa", keep_original: "Se mantuvo el horario original",
   accepted: "Aceptó el horario", rejected: "Rechazó el horario", availability: "Guardó su disponibilidad",
   attempt_failed: "Solicitud no aplicada", deadline_closed: "Cerró el partido por falta de acuerdo",
-  agenda_update: "Actualizó la programación desde Telegram"
+  agenda_update: "Actualizó la programación desde Telegram", result_proposed: "Propuso un resultado",
+  result_corrected: "Sugirió un marcador corregido", result_confirmed: "Confirmó el resultado oficial"
 };
 const attempted = { book: "Reserva", cancel: "Cancelación", respond: "Respuesta al horario",
   answerChange: "Respuesta al cambio", availability: "Disponibilidad" };
@@ -33,6 +34,7 @@ function eventRow(event) {
   const details = event.details;
   const lines = [
     outcomes[details.status],
+    details.score && `Marcador · ${details.score.map(pair => pair.join("–")).join(" · ")}`,
     event.action === "deadline_closed" && `${(details.players || []).join(" / ")} · 0 puntos para cada jugador`,
     details.reason && `${attempted[details.attemptedAction] || "Solicitud"} · ${details.reason}`,
     details.dates && (details.dates.length ? `Fechas indicadas: ${details.dates.map(day => day.split("-").reverse().join("/")).join(", ")}`
