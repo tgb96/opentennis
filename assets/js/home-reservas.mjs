@@ -32,7 +32,7 @@ export function selectGoogleAccount(auth, redirectTo) {
 }
 
 export async function setupHomeReservations(config, auth) {
-  const { mountReservations } = await import("../../piloto-reservas/pilot.mjs?v=10");
+  const { mountReservations } = await import("../../piloto-reservas/pilot.mjs?v=11");
   const $ = id => document.getElementById(id);
   const select = $("myPlayerSelect");
   const sessionBox = $("pilotSession");

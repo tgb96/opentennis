@@ -1,4 +1,4 @@
-const CACHE_NAME = 'open-tennis-v86-acceso-reservas';
+const CACHE_NAME = 'open-tennis-v87-reservas-por-cancha';
 
 const CORE_ASSETS = [
   './',

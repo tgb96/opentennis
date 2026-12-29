@@ -18,27 +18,65 @@
 .index-page :is(#pilotSession,#pilotWeekly,#board,#pilotMyProfile,.pilot-message,#recoveries)[hidden],
 .index-page :is(#pilotSession,#board,#reservation,#rejection) [hidden] { display:none!important; }
 .index-page .pilot-reservations { display:grid;gap:.7rem;margin-bottom:1rem; }
-.index-page #pilotWeekly { margin-bottom:.65rem; }
 .index-page .pilot-panel h2 { margin:0 0 .55rem;color:#0b2f25;font:700 1.3rem/1.15 Oswald,sans-serif; }
 .index-page .pilot-panel :is(h3,p) { margin:0; }
 .index-page .pilot-panel h3 { font-size:1rem; }
 .index-page .pilot-panel small { display:block;color:#4c665a;font-size:.84rem; }
 .index-page .pilot-panel article { border-top:1px solid #ded4bf;padding:.65rem 0; }
-.index-page .pilot-panel .slot { display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.7fr) auto;align-items:center;gap:.5rem; }
-.index-page .pilot-panel .slot time { font-weight:700; }
-.index-page .pilot-panel .phone-day { border-top:1px solid #ded4bf; }
-.index-page .pilot-panel summary { min-height:44px;padding:.6rem 0;cursor:pointer;font-weight:700; }
-.index-page .pilot-panel summary small { display:inline;margin-left:.45rem;font-weight:500; }
 .index-page .pilot-panel .actions,.index-page :is(#reservation,#rejection) .actions { display:flex;gap:.45rem;flex-wrap:wrap;margin-top:.55rem; }
 .index-page .pilot-panel .tag { display:inline-block;padding:.15rem .45rem;border-radius:20px;background:#e2eee3;color:#173e2c;font-size:.75rem; }
+.index-page #pilotWeekly {
+  margin-bottom:.65rem;padding:clamp(10px,3vw,16px);min-width:0;align-self:start;
+  color:#fff9ee;border-color:#913a24;border-radius:17px;
+  background:linear-gradient(145deg,#b65430,#8d3421);
+  box-shadow:0 8px 20px rgba(125,48,25,.18);
+}
+.index-page #pilotWeekly :is(h2,h3,p,small) { color:inherit; }
+.index-page #pilotWeekly h2 { margin:0;font-size:clamp(1.1rem,5vw,1.4rem); }
+.index-page .pilot-weekly-heading { display:flex;align-items:center;justify-content:space-between;gap:7px;margin-bottom:7px; }
+.index-page .pilot-weekly-heading span { padding:3px 7px;border-radius:20px;background:#fadec5;color:#5e291b;font-size:.66rem;font-weight:800;white-space:nowrap; }
+.index-page #pilotWeekly .phone-day { border-top:1px solid rgba(255,239,217,.5); }
+.index-page #pilotWeekly summary {
+  min-height:44px;padding:.4rem 1px;display:flex;flex-wrap:wrap;align-items:center;
+  align-content:center;gap:2px 7px;cursor:pointer;list-style:none;font-size:.84rem;
+}
+.index-page #pilotWeekly summary::-webkit-details-marker { display:none; }
+.index-page #pilotWeekly summary::after {
+  content:"";width:7px;height:7px;margin:0 3px 3px auto;
+  border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg);
+}
+.index-page #pilotWeekly details[open]>summary::after { transform:rotate(225deg);margin-top:5px; }
+.index-page #pilotWeekly summary small { font-size:.72rem;color:#ffe3cb;white-space:nowrap; }
+.index-page .pilot-court-picker { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;margin-bottom:5px; }
+.index-page #pilotWeekly .pilot-court-picker button { background:#80351f;color:#fff9ee;border-color:#f5cfaf;min-width:0;padding:.35rem .4rem; }
+.index-page #pilotWeekly .pilot-court-picker button[aria-pressed="true"] { background:#113e31;color:#fff;border-color:#c4d9c8; }
+.index-page #pilotWeekly :is(summary,button):focus-visible { outline-color:#fff3d9; }
+.index-page #pilotWeekly .pilot-court-slots { margin:0 0 6px;border-radius:9px;background:#702b21; }
+.index-page #pilotWeekly .slot {
+  display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;column-gap:7px;
+  min-height:44px;padding:3px 7px;border-top:1px solid rgba(255,228,203,.32);
+}
+.index-page #pilotWeekly .slot:first-child { border-top:0; }
+.index-page #pilotWeekly .slot time { font-weight:800;font-size:.73rem;font-variant-numeric:tabular-nums;white-space:nowrap; }
+.index-page #pilotWeekly .slot h3 { margin:0;font:750 .78rem/1.22 system-ui,sans-serif;overflow-wrap:anywhere; }
+.index-page #pilotWeekly .slot small { color:#ffdfc7;font-size:.67rem;line-height:1.28; }
+.index-page #pilotWeekly .slot .tag { margin-top:2px;padding:1px 5px;background:#fae1c8;color:#652719;font-size:.65rem; }
+.index-page #pilotWeekly .slot .tag.confirmed { background:#e1f0e3;color:#1d4837; }
+.index-page #pilotWeekly .slot button { justify-self:end;min-height:44px;padding:.25rem .42rem;background:#edf4e8;color:#153d30;font-size:.7rem; }
+.index-page #pilotWeekly :is(.pilot-no-slots,.pilot-single-court) { margin:0 0 5px;color:#ffdec5;font-size:.77rem; }
 .index-page .pilot-message { margin:.4rem 0;padding:.4rem .6rem;border-radius:8px;background:#e5f0e7;color:#173e2c;font-size:.82rem; }
 .index-page .pilot-message[data-error="true"],.index-page :is(#booking-error,#rejection-error) { background:#fae3d9;color:#802b19; }
 .index-page #pilotMyProfile { margin-bottom:.7rem; }
-.index-page #board .schedule-change { display:grid;gap:.5rem;margin:.45rem 0;padding:.65rem;background:#fff2df;border:1px solid #e6c69f;border-radius:12px; }
-.index-page #board .change-choice { display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.4rem .5rem;align-items:center;padding:.55rem;border-radius:9px;background:#e8f1e9; }
-.index-page #board .change-choice.original { background:#fff8eb; }
-.index-page #board .change-choice h4 { margin:0;font-size:.94rem; }
-.index-page #board .change-walkover { grid-column:1/-1;font-size:.82rem;color:#69341e; }
+.index-page #board .schedule-change { display:grid;gap:.45rem;margin:.4rem 0 0;padding:.55rem;background:#fff6e8;border:1px solid #ead7bc;border-radius:12px; }
+.index-page #board .change-alert h3 { color:#873c25;font:700 1rem/1.2 Oswald,sans-serif; }
+.index-page #board .change-intro { font-size:.81rem;line-height:1.3; }
+.index-page #board .change-choice { display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.28rem .4rem;align-items:center;padding:.4rem .48rem;border-radius:8px;background:#e8f1e9; }
+.index-page #board .change-choice.original { background:#f4e8da; }
+.index-page #board .change-choice h4 { margin:0;font-size:.79rem; }
+.index-page #board .change-choice small { font-size:.72rem; }
+.index-page #board .change-time { font-size:.8rem;font-weight:750; }
+.index-page #board .change-choice button { padding-inline:.5rem;font-size:.75rem; }
+.index-page #board .change-walkover { grid-column:1/-1;font-size:.75rem;color:#69341e; }
 .index-page #board .recovery label { display:block;margin-top:.35rem; }
 .index-page :is(#reservation,#rejection) { width:min(calc(100% - 28px),480px);border:1px solid #deceb5;border-radius:16px;background:#fff9ef;padding:1rem;color:#10382e; }
 .index-page :is(#reservation,#rejection)::backdrop { background:#092b23aa; }
@@ -46,6 +84,16 @@
 .index-page :is(#reservation,#rejection) :is(select,input) { font:inherit;width:100%;max-width:100%;padding:.4rem; }
 @media(max-width:420px){
   .index-page #pilotSession { max-width:170px; }
-  .index-page .pilot-panel .slot { grid-template-columns:minmax(0,.8fr) minmax(0,1.4fr); }
-  .index-page .pilot-panel .slot button { grid-column:2;justify-self:start; }
+}
+@media(min-width:1050px){
+  body.index-page .my-open-tennis:has(> #pilotWeekly:not([hidden])) { --pilot-results-row:4;--pilot-links-row:5; }
+  body.index-page .my-open-tennis:has(> #pilotWeekly:not([hidden])):has(.club-event-card) { --pilot-results-row:5;--pilot-links-row:6; }
+  body.index-page .my-open-tennis:has(> #pilotWeekly:not([hidden])) > #profileHeading { grid-column:2!important; }
+  body.index-page .my-open-tennis:has(> #pilotWeekly:not([hidden])) > #pilotAuthMessage { grid-column:1;grid-row:1; }
+  body.index-page .my-open-tennis:has(> #pilotWeekly:not([hidden])) > #pilotWeekly { grid-column:1;grid-row:2; }
+  body.index-page .my-open-tennis:has(> #pilotWeekly:not([hidden])) > #board { grid-column:2;grid-row:2; }
+  body.index-page .my-open-tennis:has(> #pilotWeekly:not([hidden])) #myOpenTennisContent > .season-card { grid-row:3!important; }
+  body.index-page .my-open-tennis:has(> #pilotWeekly:not([hidden])) #myOpenTennisContent > .club-event-card { grid-row:4!important; }
+  body.index-page .my-open-tennis:has(> #pilotWeekly:not([hidden])) :is(.round-results-slot,.home-desktop-secondary) { grid-row:var(--pilot-results-row)!important; }
+  body.index-page .my-open-tennis:has(> #pilotWeekly:not([hidden])) .home-personal-grid.home-personal-flow { grid-row:var(--pilot-links-row)!important; }
 }
