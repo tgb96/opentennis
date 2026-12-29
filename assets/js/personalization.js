@@ -673,52 +673,61 @@
         : fetch("data/actividades-2026.json?v=7").then(response => response.ok ? response.text() : ""))
         .then(text => text ? JSON.parse(text) : { events: [] })
         .catch(() => ({ events: [] }));
+      let weeklySchedule = null;
+      let weeklyRequest;
+      function loadWeeklySchedule() {
+        if (!config.WEEKLY_SCHEDULE_URL) return Promise.resolve(null);
+        if (weeklyRequest) return weeklyRequest;
+        const separator = config.WEEKLY_SCHEDULE_URL.includes("?") ? "&" : "?";
+        weeklyRequest = fetch(`${config.WEEKLY_SCHEDULE_URL}${separator}t=${Date.now()}`, { cache: "no-store" })
+          .then(response => response.ok ? response.json() : null)
+          .catch(() => null)
+          .finally(() => { weeklyRequest = null; });
+        return weeklyRequest;
+      }
+      const firstWeeklySchedule = loadWeeklySchedule();
       const dataUrls = [config.FIXTURE_URL, config.REGISTRO_URL, config.RANKINGS_URL];
-      const texts = window.OPEN_TENNIS_CACHE
-        ? (await window.OPEN_TENNIS_CACHE.loadMany(dataUrls)).texts
-        : await Promise.all(dataUrls.map(async url => {
+      const cachedData = window.OPEN_TENNIS_CACHE ? await window.OPEN_TENNIS_CACHE.loadMany(dataUrls) : null;
+      const texts = cachedData?.texts ?? await Promise.all(dataUrls.map(async url => {
           const response = await fetch(url);
           if (!response.ok) throw new Error("No se pudieron cargar los datos");
           return response.text();
         }));
-      const joinedMatches = joinMatches(parseFixture(texts[0]), parseRecords(texts[1]));
-      const matches = seasonEvents ? seasonEvents.applyToPersonalMatches(joinedMatches) : joinedMatches;
-      let weeklySchedule = null;
-      const loadWeeklySchedule = async () => {
-        if (!config.WEEKLY_SCHEDULE_URL) return null;
-        try {
-          const separator = config.WEEKLY_SCHEDULE_URL.includes("?") ? "&" : "?";
-          const response = await fetch(`${config.WEEKLY_SCHEDULE_URL}${separator}t=${Date.now()}`, { cache: "no-store" });
-          return response.ok ? response.json() : null;
-        } catch (error) {
-          return null;
-        }
-      };
+      let matches;
+      let rankings;
+      function readSeason([fixture, records, standings]) {
+        const joinedMatches = joinMatches(parseFixture(fixture), parseRecords(records));
+        const parsedRankings = parseRankings(standings);
+        matches = seasonEvents ? seasonEvents.applyToPersonalMatches(joinedMatches) : joinedMatches;
+        rankings = seasonEvents ? seasonEvents.applyToRankings(parsedRankings) : parsedRankings;
+      }
+      readSeason(texts);
       const renderLiveCards = () => {
         if (roundResultsContainer) {
           roundResultsContainer.innerHTML = weeklyScheduleCardHtml(weeklySchedule) + roundResultsCardHtml(matches, new Date());
         }
       };
-      weeklySchedule = await loadWeeklySchedule();
-      renderLiveCards();
-      window.setInterval(async () => {
-        weeklySchedule = await loadWeeklySchedule();
+      function showWeeklySchedule(payload) {
+        weeklySchedule = payload;
         renderLiveCards();
-      }, 60000);
+      }
+      renderLiveCards();
+      firstWeeklySchedule.then(showWeeklySchedule);
+      window.setInterval(() => loadWeeklySchedule().then(showWeeklySchedule), 60000);
       document.addEventListener("visibilitychange", () => {
-        if (!document.hidden) {
-          loadWeeklySchedule().then(payload => {
-            weeklySchedule = payload;
-            renderLiveCards();
-          });
-        }
+        if (!document.hidden) loadWeeklySchedule().then(showWeeklySchedule);
       });
-      const parsedRankings = parseRankings(texts[2]);
-      const rankings = seasonEvents ? seasonEvents.applyToRankings(parsedRankings) : parsedRankings;
-      const players = Array.from(new Set(matches.flatMap(match => [match.player1, match.player2])))
-        .filter(isPersonalPlayerSelectable)
-        .sort((a, b) => a.localeCompare(b, "es"));
-      select.innerHTML = '<option value="">Elige tu nombre</option>' + players.map(player => '<option value="' + player.replace(/"/g, "&quot;") + '">' + player + '</option>').join("");
+      let players = [];
+      function renderPlayerOptions(saved) {
+        players = Array.from(new Set(matches.flatMap(match => [match.player1, match.player2])))
+          .filter(isPersonalPlayerSelectable)
+          .sort((a, b) => a.localeCompare(b, "es"));
+        if (select.options.length !== players.length + 1 || select.options[0].disabled ||
+            players.some((player, index) => select.options[index + 1].value !== player)) {
+          select.replaceChildren(new Option("Elige tu nombre", ""), ...players.map(player => new Option(player, player)));
+        }
+        select.value = players.includes(saved) ? saved : "";
+      }
       let selectedHeadToHeadRival = "";
 
       function clubEventView(player) {
@@ -889,9 +898,17 @@
       select.addEventListener("change", () => render(select.value));
       const saved = localStorage.getItem(STORAGE_KEY) || "";
       if (saved && !isPersonalPlayerSelectable(saved)) localStorage.removeItem(STORAGE_KEY);
-      if (players.includes(saved)) select.value = saved;
+      renderPlayerOptions(saved);
       render(select.value);
       section.classList.remove("loading");
+      cachedData?.refresh.then(fresh => {
+        if (!fresh?.changed) return;
+        readSeason(fresh.texts);
+        renderPlayerOptions(select.value);
+        render(select.value);
+        renderLiveCards();
+      }).catch(() => {});
+
       historicalPromise.then(data => {
         historicalData = data;
         historicalReady = true;

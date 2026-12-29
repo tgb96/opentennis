@@ -7,6 +7,9 @@ const endpoints = new Map([
 ]);
 
 const playerKey = name => name.normalize("NFD").replace(/\p{Diacritic}/gu, "").trim().toLowerCase();
+const sessionStorageKey = "open-tennis-reservas-piloto";
+const playerStorageKey = "openTennisPlayerV1";
+const loadReservations = () => import("../../piloto-reservas/pilot.mjs?v=16");
 const pendingProfileKey = "open-tennis-reservas-perfil-solicitado";
 const wrongAccountMessage = "Esta cuenta de Google no corresponde al jugador seleccionado. Entra con el correo asignado a tu perfil.";
 
@@ -25,7 +28,7 @@ function loadGoogleClient() {
 export function configureReservationsAuth(createClient, config) {
   return createClient(config.supabaseUrl, config.publishableKey, {
     auth: { flowType: "pkce", persistSession: true, autoRefreshToken: true, detectSessionInUrl: true,
-      storageKey: "open-tennis-reservas-piloto" }
+      storageKey: sessionStorageKey }
   }).auth;
 }
 
@@ -33,8 +36,8 @@ export function selectGoogleAccount(auth, redirectTo) {
   return auth.signInWithOAuth({ provider: "google", options: { redirectTo, queryParams: { prompt: "select_account" } } });
 }
 
-export async function setupHomeReservations(config, auth) {
-  const { mountReservations } = await import("../../piloto-reservas/pilot.mjs?v=16");
+export async function setupHomeReservations(config, auth, renderer = loadReservations()) {
+  const { mountReservations } = await renderer;
   const $ = id => document.getElementById(id);
   const select = $("myPlayerSelect");
   const sessionBox = $("pilotSession");
@@ -43,6 +46,8 @@ export async function setupHomeReservations(config, auth) {
   const myProfile = $("pilotMyProfile");
   const status = $("pilotAuthMessage");
   const weekly = $("pilotWeekly");
+  const waiting = $("pilotWeeklyLoading");
+  const board = $("board");
   const results = $("roundResultsCard");
   const enabledProfiles = config.profiles.map(playerKey);
   const endpoint = new URL("/functions/v1/reservas-piloto", config.supabaseUrl);
@@ -51,8 +56,28 @@ export async function setupHomeReservations(config, auth) {
   let returnToProfile = new URL(location.href).searchParams.get("reservas") === "volver";
   let pendingProfile = returnToProfile ? sessionStorage.getItem(pendingProfileKey) || (enabledProfiles.length === 1 ? enabledProfiles[0] : null) : null;
   let identity = null;
+  let currentSession = null;
+  let refreshing = null;
+  let lastLoadedAt = 0;
   let member = null;
   let signingOut = false;
+
+  function selectedProfile() {
+    if (select.options[0]?.disabled) {
+      return pendingProfile || playerKey(localStorage.getItem(playerStorageKey) || "");
+    }
+    return playerKey(select.value);
+  }
+
+  function placeAgenda(visible, loading = false) {
+    weekly.hidden = !visible;
+    waiting.hidden = !loading;
+    if (visible) {
+      if (results.previousElementSibling !== board) board.after(results);
+    } else if (results.nextElementSibling !== $("profileHeading")) {
+      $("profileHeading").before(results);
+    }
+  }
 
   function setStatus(text = "", isError = false) {
     status.textContent = text;
@@ -62,13 +87,13 @@ export async function setupHomeReservations(config, auth) {
 
   function paintSession() {
     const hasAccount = Boolean(member);
-    const showControls = Boolean(identity) || enabledProfiles.includes(playerKey(select.value));
+    const showControls = Boolean(identity) || enabledProfiles.includes(selectedProfile());
     sessionBox.hidden = !showControls;
     $("profileHeading").classList.toggle("with-pilot-session", showControls);
     login.hidden = Boolean(identity);
     login.disabled = signingOut;
     logout.hidden = !hasAccount;
-    myProfile.hidden = !member || playerKey(select.value) === playerKey(member.name);
+    myProfile.hidden = !member || selectedProfile() === playerKey(member.name);
   }
 
   function finishOAuth() {
@@ -96,11 +121,15 @@ export async function setupHomeReservations(config, auth) {
 
   async function managedRequest(path, values) {
     const expectedIdentity = identity;
-    const { data: { session }, error } = await auth.getSession();
-    if (error || !identity || identity !== expectedIdentity || session?.user.id !== expectedIdentity) {
+    const route = new URL(path, location.origin);
+    let session = currentSession;
+    if (route.pathname !== "/api/v4/week" || !(session?.expires_at > Date.now() / 1000 + 30)) {
+      const { data, error } = await auth.getSession();
+      session = error ? null : data.session;
+    }
+    if (!identity || identity !== expectedIdentity || session?.user.id !== expectedIdentity) {
       throw new Error("Inicia sesión para continuar.");
     }
-    const route = new URL(path, location.origin);
     const response = await fetch(endpoint, {
       method: "POST", cache: "no-store", headers: { "Content-Type": "application/json",
         Authorization: `Bearer ${session.access_token}`, apikey: config.publishableKey },
@@ -130,10 +159,9 @@ export async function setupHomeReservations(config, auth) {
       member = profile;
       if (returnToProfile && goToProfile()) finishOAuth();
       paintSession();
-      const ownProfile = playerKey(select.value) === playerKey(profile.name);
+      const ownProfile = selectedProfile() === playerKey(profile.name);
       paintAudit(ownProfile && data.auditAvailable === true);
-      weekly.hidden = !ownProfile;
-      if (ownProfile) $("board").after(results);
+      placeAgenda(ownProfile);
       setStatus(ownProfile ? `Sesión de ${profile.name} · Piloto de reservas` : `Sesión de ${profile.name}`);
       return ownProfile;
     }
@@ -141,44 +169,54 @@ export async function setupHomeReservations(config, auth) {
 
   function resetProfile() {
     member = null;
-    weekly.hidden = true;
+    refreshing = null;
+    lastLoadedAt = 0;
+    placeAgenda(false);
     myProfile.hidden = true;
     controller.clear();
     paintAudit(false);
-    $("profileHeading").before(results);
     setStatus();
   }
 
-  async function update() {
+  async function update(force = false) {
     paintSession();
     if (!identity) return;
-    if (member && !returnToProfile && playerKey(select.value) !== playerKey(member.name)) {
-      weekly.hidden = true;
-      paintAudit(false);
-      controller.clear();
-      $("profileHeading").before(results);
+    const selected = selectedProfile();
+    if (member && !returnToProfile && selected !== playerKey(member.name)) {
+      if (!weekly.hidden || refreshing) {
+        refreshing = null;
+        placeAgenda(false);
+        paintAudit(false);
+        controller.clear();
+      }
       setStatus(`Sesión de ${member.name}`);
       return;
     }
-    const expectedIdentity = identity;
+    if (refreshing || (!board.hidden && (!force || Date.now() - lastLoadedAt < 15000))) return;
+    if (enabledProfiles.includes(pendingProfile || selected) && board.hidden) placeAgenda(true, true);
+
+    const request = {};
+    refreshing = request;
     try {
       await controller.refresh();
+      if (refreshing === request) lastLoadedAt = Date.now();
     } catch (error) {
-      if (identity === expectedIdentity) {
-        if (error.status === 401 || error.status === 403) {
-          await leave(error.status === 403 ? wrongAccountMessage : "No se pudo validar esta sesión. Entra con el correo asignado a tu perfil.");
-          return;
-        }
-        weekly.hidden = true;
-        paintAudit(false);
-        controller.clear();
-        setStatus(error.message, true);
+      if (refreshing !== request) return;
+      if (error.status === 401 || error.status === 403) {
+        await leave(error.status === 403 ? wrongAccountMessage : "No se pudo validar esta sesión. Entra con el correo asignado a tu perfil.");
+        return;
       }
+      placeAgenda(false);
+      paintAudit(false);
+      controller.clear();
+      setStatus(error.message, true);
+    } finally {
+      if (refreshing === request) refreshing = null;
     }
   }
 
   const launch = async () => {
-    sessionStorage.setItem(pendingProfileKey, playerKey(select.value));
+    sessionStorage.setItem(pendingProfileKey, selectedProfile());
     const { error } = await selectGoogleAccount(auth, redirect.href);
     if (error) {
       sessionStorage.removeItem(pendingProfileKey);
@@ -188,6 +226,7 @@ export async function setupHomeReservations(config, auth) {
 
   const leave = async (rejectionMessage = "") => {
     signingOut = true;
+    currentSession = null;
     identity = null;
     finishOAuth();
     resetProfile();
@@ -207,18 +246,23 @@ export async function setupHomeReservations(config, auth) {
   login.addEventListener("click", launch);
   logout.addEventListener("click", () => leave());
   myProfile.addEventListener("click", goToProfile);
-  select.addEventListener("change", update);
+  select.addEventListener("change", () => update());
   new MutationObserver(() => {
     if (returnToProfile) goToProfile();
     update();
   }).observe(select, { childList: true });
-  document.addEventListener("visibilitychange", () => { if (!document.hidden && identity) update(); });
+  document.addEventListener("visibilitychange", () => { if (!document.hidden && identity) update(true); });
   auth.onAuthStateChange((event, session) => {
-    if (!["INITIAL_SESSION", "SIGNED_IN", "SIGNED_OUT"].includes(event)) return;
+    if (!["INITIAL_SESSION", "SIGNED_IN", "SIGNED_OUT", "TOKEN_REFRESHED", "USER_UPDATED"].includes(event)) return;
     const next = session?.user.id || null;
     if (signingOut && next) return;
-    if (next !== identity) resetProfile();
+    const identityChanged = next !== identity;
+    if (identity || !next) {
+      if (identityChanged || event === "INITIAL_SESSION") resetProfile();
+    }
     identity = next;
+    currentSession = session;
+    if (!identityChanged && event !== "INITIAL_SESSION") return;
     if (event === "INITIAL_SESSION" && !next && returnToProfile) {
       finishOAuth();
       setStatus("No se completó el acceso. Entra con el correo asignado a tu perfil.", true);
@@ -230,12 +274,39 @@ export async function setupHomeReservations(config, auth) {
 
 async function boot() {
   try {
-    const response = await fetch(new URL("../../data/reservas-piloto.json", import.meta.url), { cache: "no-store" });
+    const configRequest = fetch(new URL("../../data/reservas-piloto.json", import.meta.url), { cache: "no-store" });
+    const returning = new URL(location.href).searchParams.get("reservas") === "volver";
+    const hasSession = Boolean(localStorage.getItem(sessionStorageKey));
+    const earlyClient = (returning || hasSession) ? loadGoogleClient().catch(() => null) : null;
+    const response = await configRequest;
     if (!response.ok) return;
     const config = await response.json();
     if (!config.enabled || !config.supabaseUrl || !config.publishableKey) return;
-    await setupHomeReservations(config, configureReservationsAuth(await loadGoogleClient(), config));
+
+    // Solo anticipamos el espacio de la agenda. Los datos y controles necesitan la sesión validada.
+    const select = document.getElementById("myPlayerSelect");
+    const selected = select.options[0]?.disabled ? localStorage.getItem(playerStorageKey) : select.value;
+    if ((hasSession || returning) && config.profiles.some(name => playerKey(name) === playerKey(selected || ""))) {
+      document.getElementById("pilotWeekly").hidden = false;
+      document.getElementById("pilotWeeklyLoading").hidden = false;
+      document.getElementById("board").after(document.getElementById("roundResultsCard"));
+    }
+    const [createClient, renderer] = await Promise.all([
+      earlyClient ? earlyClient.then(client => client || loadGoogleClient()) : loadGoogleClient(),
+      loadReservations()
+    ]);
+    await setupHomeReservations(config, configureReservationsAuth(createClient, config), renderer);
   } catch (error) {
+    const weekly = document.getElementById("pilotWeekly");
+    if (!weekly.hidden) {
+      weekly.hidden = true;
+      document.getElementById("pilotWeeklyLoading").hidden = true;
+      document.getElementById("profileHeading").before(document.getElementById("roundResultsCard"));
+      const status = document.getElementById("pilotAuthMessage");
+      status.textContent = "No se pudieron cargar las reservas. Intenta actualizar.";
+      status.dataset.error = "true";
+      status.hidden = false;
+    }
     console.warn("No se pudo cargar el piloto de reservas.", error.name);
   }
 }

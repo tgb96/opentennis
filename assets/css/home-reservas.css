@@ -33,6 +33,7 @@
 }
 .index-page #pilotWeekly :is(h2,h3,p,small) { color:inherit; }
 .index-page #pilotWeekly h2 { margin:0;font-size:clamp(1.1rem,5vw,1.4rem); }
+.index-page .pilot-weekly-loading:not([hidden]) { padding:.8rem .2rem;font-size:.84rem; }
 .index-page .pilot-weekly-heading { display:flex;align-items:center;justify-content:space-between;gap:7px;margin-bottom:7px; }
 .index-page .pilot-weekly-heading span { padding:3px 7px;border-radius:20px;background:#fadec5;color:#5e291b;font-size:.66rem;font-weight:800;white-space:nowrap; }
 .index-page #pilotWeekly .phone-day { border-top:1px solid rgba(255,239,217,.5); }

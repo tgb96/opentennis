@@ -1,4 +1,4 @@
-const CACHE_NAME = 'open-tennis-v92-agenda-piloto';
+const CACHE_NAME = 'open-tennis-v93-carga-inicio';
 
 const CORE_ASSETS = [
   './',
@@ -77,51 +77,32 @@ self.addEventListener('fetch', event => {
     url.hostname === 'docs.google.com' &&
     url.pathname.startsWith('/spreadsheets/d/e/');
 
-  // Los resultados, fixture y rankings deben mostrar la hoja vigente. La copia
-  // del service worker se usa únicamente si Google Sheets no responde.
-  if (isPublishedSheet) {
-    event.respondWith(
-      caches.open(CACHE_NAME).then(async cache => {
-        try {
-          const response = await fetch(request);
-          if (response.ok || response.type === 'opaque') {
-            await cache.put(request, response.clone());
-          }
-          return response;
-        } catch (error) {
-          const cached = await cache.match(request);
-          if (cached) return cached;
-          throw error;
-        }
-      })
-    );
-    return;
-  }
-
   const isCriticalAppAsset =
     url.origin === self.location.origin &&
     (request.mode === 'navigate' || /\.(?:html|m?js|css|json)$/.test(url.pathname));
 
-  // Las pantallas y la lógica crítica buscan primero la versión publicada.
-  // Así una PWA instalada recibe correcciones reglamentarias sin desinstalarse.
-  if (isCriticalAppAsset) {
-    event.respondWith(
-      caches.open(CACHE_NAME).then(async cache => {
-        try {
-          const response = await fetch(request, { cache: 'no-store' });
-          if (response.ok) await cache.put(request, response.clone());
-          return response;
-        } catch (error) {
-          const cached = await cache.match(request, { ignoreSearch: false });
-          if (cached) return cached;
-          if (request.mode === 'navigate') {
-            const fallback = await cache.match('./index.html');
-            if (fallback) return fallback;
-          }
-          throw error;
-        }
-      })
-    );
+  // La red sigue siendo prioritaria. El respaldo se guarda mientras el
+  // navegador procesa la respuesta, sin retener el documento completo.
+  if (isPublishedSheet || isCriticalAppAsset) {
+    const cachePromise = caches.open(CACHE_NAME);
+    const network = isCriticalAppAsset ? fetch(request, { cache: 'no-store' }) : fetch(request);
+    event.waitUntil(network.then(response => {
+      if (response.ok || response.type === 'opaque') {
+        const copy = response.clone();
+        return cachePromise.then(cache => cache.put(request, copy));
+      }
+    }).catch(() => {}));
+
+    event.respondWith(network.catch(async error => {
+      const cache = await cachePromise;
+      const cached = await cache.match(request);
+      if (cached) return cached;
+      if (request.mode === 'navigate') {
+        const fallback = await cache.match('./index.html');
+        if (fallback) return fallback;
+      }
+      throw error;
+    }));
     return;
   }
 
