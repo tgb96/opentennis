@@ -8,7 +8,8 @@ const actions = {
   request_change: "Solicitó un cambio", counteroffer: "Envió una contrapropuesta", accept_change: "Aceptó el cambio",
   reject_alternative: "Rechazó una alternativa", keep_original: "Se mantuvo el horario original",
   accepted: "Aceptó el horario", rejected: "Rechazó el horario", availability: "Guardó su disponibilidad",
-  attempt_failed: "Solicitud no aplicada", deadline_closed: "Cerró el partido por falta de acuerdo"
+  attempt_failed: "Solicitud no aplicada", deadline_closed: "Cerró el partido por falta de acuerdo",
+  agenda_update: "Actualizó la programación desde Telegram"
 };
 const attempted = { book: "Reserva", cancel: "Cancelación", respond: "Respuesta al horario",
   answerChange: "Respuesta al cambio", availability: "Disponibilidad" };

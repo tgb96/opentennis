@@ -406,13 +406,17 @@ export function mountReservations({ managedRequest, showProfile } = {}) {
       const competition = byCourt && slot.competition_kind === "ladder" ? "Escalerilla" : slot.competition || "Amistoso";
       details.append(element("h3", labelFor(slot)), element("small", [competition, slot.round_label].filter(Boolean).join(" · ")),
         element("span", isTournament(slot) ? "Horario fijo" : labels[slot.status], `tag ${slot.status}`));
+    } else if (slot.agenda_kind) {
+      details.append(element("h3", slot.agenda_label),
+        element("small", slot.agenda_kind === "ladder_linked" ? "Escalerilla · Agenda del club"
+          : slot.agenda_kind === "ladder_unlinked" ? "Escalerilla · Por vincular" : "Uso del club"));
     } else {
       const label = slot.availableNow === false ? "Bloque cerrado" : slot.priorityMatch ? "Prioridad de recuperación" : "Bloque libre";
       details.append(element("h3", label));
       if (slot.priorityMatch && !byCourt) details.append(element("small", "Hay un partido con disponibilidad en común para este horario."));
     }
     article.append(time, details);
-    if (slot.availableNow !== false && !hasDailyReservation && !slot.booking_id &&
+    if (slot.availableNow !== false && !hasDailyReservation && !slot.booking_id && !slot.agenda_kind &&
         (!slot.priorityMatch || board.matches.some(match => match.id === slot.priorityMatch))) {
       const label = slot.priorityMatch ? "Recuperar aquí" : "Reservar";
       const reserve = action(label, () => showBooking(slot));
@@ -456,6 +460,7 @@ export function mountReservations({ managedRequest, showProfile } = {}) {
     }]));
     const days = new Map();
     for (const slot of board.slots) {
+      if (slot.recovery_only) continue;
       const day = slot.club_day || dateLabel(slot.starts_at);
       if (!days.has(day)) days.set(day, []);
       days.get(day).push(slot);
@@ -482,7 +487,7 @@ export function mountReservations({ managedRequest, showProfile } = {}) {
       container.dataset.day = day;
       container.open = previous?.open || Boolean(managedRequest && !previousDays.size && !root.childElementCount);
       const title = element("summary");
-      const free = slots.filter(slot => slot.availableNow !== false && !slot.booking_id && !slot.priorityMatch).length;
+      const free = slots.filter(slot => slot.availableNow !== false && !slot.booking_id && !slot.agenda_kind && !slot.priorityMatch).length;
       title.append(element("strong", label),
         element("small", beforeOpening ? "Aún por abrir" : free === 1 ? "1 bloque libre" : `${free} bloques libres`));
       container.append(title);

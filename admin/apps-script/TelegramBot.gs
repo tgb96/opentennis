@@ -42,6 +42,8 @@ function telegramRegisterCommands_() {
   var commands = [
     { command: "ayuda", description: "Ver todos los comandos y ejemplos" },
     { command: "programacion", description: "Revisar la programación operativa vigente" },
+    { command: "agenda", description: "Consultar el calendario del piloto, por fecha" },
+    { command: "modificar", description: "Eliminar, mover o corregir un bloque del piloto" },
     { command: "suspender_hoy", description: "Suspender solo la programación de hoy" },
     { command: "suspender_sabado", description: "Suspender el próximo sábado publicado" },
     { command: "suspender_fecha", description: "Suspender una fecha específica" },
@@ -329,6 +331,16 @@ function telegramHandleUpdate_(update, options) {
   }
   if (/^\/confirmar(?:@\w+)?$/i.test(text)) return telegramConfirmPending_(chatId);
   if (/^\/programacion(?:@\w+)?$/i.test(text)) return telegramSendCurrentSchedule_(chatId);
+  var agendaCommand = text.match(/^\/(agenda|modificar|programacion)(?:@\w+)?(?:\s+(.+))?$/i);
+  if (agendaCommand) {
+    try { return telegramAgendaList_(chatId, agendaCommand[2], agendaCommand[1].toLowerCase() === "modificar"); }
+    catch (error) { return telegramSendMessage_(chatId, error.message); }
+  }
+  var agendaEdit = text.match(/^(\d{1,3})\s+(eliminar|mover|cambiar)(?:\s+(.+))?$/i);
+  if (agendaEdit) {
+    try { return telegramAgendaEdit_(chatId, Number(agendaEdit[1]), agendaEdit[2].toLowerCase(), agendaEdit[3]); }
+    catch (error) { return telegramSendMessage_(chatId, error.message); }
+  }
   var suspendToday = text.match(/^\/suspender_hoy(?:@\w+)?(?:\s+(.+))?$/i) ||
     text.match(/^suspender\s+(?:la\s+)?programaci[oó]n\s+de\s+hoy(?:\s+por\s+(.+))?$/i);
   if (suspendToday) return telegramPrepareScheduleSuspension_(chatId, suspendToday[1] || "Uso de canchas suspendido");
@@ -341,12 +353,22 @@ function telegramHandleUpdate_(update, options) {
   }
 
   try {
-    var isSchedule = /solicitud\s+de\s+canchas/i.test(text);
-    var dashboard = adminGetDashboard_({ matchesOnly: true, includeActiveClubNames: isSchedule });
+    var isSchedule = /solicitud\s+de\s+canchas|^\s*\*?\s*cancha\s+\d+\s*:/im.test(text);
     var parsed;
     if (isSchedule) {
-      parsed = telegramParseSchedule_(text, dashboard.matches || [], dashboard.clubNames);
+      var today = adminToday_();
+      var candidate = telegramParseSchedule_(text, [], [], today);
+      var future = candidate.dates.filter(function(date) { return adminComparableDate_(date) >= "2027-01-01"; });
+      if (future.length) {
+        if (future.length !== candidate.dates.length) throw new Error("Envía las fechas de 2026 y del piloto 2027 en mensajes separados.");
+        return telegramAgendaPreview_(chatId, candidate.slots.map(function(slot) {
+          return { day: adminComparableDate_(slot.date), start: slot.start, end: slot.end, court: slot.court, label: slot.rawLabel };
+        }));
+      }
+      var dashboard = adminGetDashboard_({ matchesOnly: true, includeActiveClubNames: true });
+      parsed = telegramParseSchedule_(text, dashboard.matches || [], dashboard.clubNames, today);
     } else {
+      var dashboard = adminGetDashboard_({ matchesOnly: true });
       parsed = telegramParseResult_(text, dashboard.matches || [], adminToday_());
     }
     telegramSetPending_(chatId, parsed);
@@ -404,6 +426,9 @@ function telegramHelpText_() {
     "PROGRAMACIÓN OPERATIVA",
     "Pega el mensaje completo, un solo día o varios días. Acepto jornadas ordinarias y extraordinarias cualquier día de la semana. Esto no cambia la programación oficial de la escalerilla.",
     "/programacion · revisar la programación operativa vigente",
+    "/agenda [fecha] · ver los bloques guardados en el piloto 2027",
+    "/modificar [fecha] · elegir un bloque para moverlo, liberarlo o corregir los nombres",
+    "Puedes escribir sábado 2 de enero, 2/1/2027 o 2027-01-02. Si omites el año, buscaré la próxima fecha.",
     "",
     "SUSPENSIONES OPERATIVAS",
     "/suspender_hoy [motivo] · suspender los bloques de hoy",
@@ -514,6 +539,105 @@ function telegramClearPending_(chatId) {
   PropertiesService.getScriptProperties().deleteProperty(ADMIN_CONFIG.TELEGRAM_PENDING_PREFIX + chatId);
 }
 
+function telegramAgendaRequest_(input) {
+  var raw = PropertiesService.getScriptProperties().getProperty("TELEGRAM_PILOT_AGENDA_CONNECTION");
+  if (!raw) throw new Error("La agenda privada del piloto todavía no está conectada. No se publicó nada.");
+  var config = JSON.parse(raw);
+  if (!/^https:\/\/[a-z0-9]+\.supabase\.co\/functions\/v1\/reservas-piloto$/.test(config.endpoint)) {
+    throw new Error("La dirección de la agenda privada no es válida.");
+  }
+  var response = UrlFetchApp.fetch(config.endpoint, {
+    method: "post", contentType: "application/json", muteHttpExceptions: true, followRedirects: false,
+    headers: { apikey: config.gateway, Authorization: "Bearer " + config.gatewayJwt, "X-OpenTennis-Agenda": config.secret },
+    payload: JSON.stringify(input)
+  });
+  var body;
+  try { body = JSON.parse(response.getContentText()); } catch (error) { body = {}; }
+  if (response.getResponseCode() !== 200) throw new Error(body.error || "No pude comunicarme con la agenda del piloto.");
+  return body;
+}
+
+function telegramCheckPilotAgenda() {
+  adminAssertAuthorized_();
+  var current = telegramAgendaRequest_({ action: "list" });
+  console.log("Agenda del piloto conectada. Bloques vigentes: " + current.blocks.length);
+}
+
+function telegramAgendaDate_(text) {
+  var date = telegramDateHeader_(text, adminToday_());
+  if (!date) throw new Error("Indica una fecha, por ejemplo 2/1/2027 o sábado 2 de enero.");
+  return adminComparableDate_(date.date);
+}
+
+function telegramAgendaLines_(blocks, numbered) {
+  var lines = [];
+  var date = "";
+  (blocks || []).forEach(function(block, index) {
+    if (block.day !== date) {
+      date = block.day;
+      lines.push("\n" + telegramPublicDayLabel_(telegramDateObject_(date)) + " · " + adminNormalizeDate_(date));
+    }
+    var kind = block.kind === "ladder_linked" ? " · Escalerilla" : block.kind === "ladder_unlinked" ? " · Escalerilla por vincular" : "";
+    lines.push((numbered ? (index + 1) + ". " : "• ") + block.start + "–" + block.end + " · C" + block.court + " · " + block.label + kind);
+  });
+  return lines;
+}
+
+function telegramAgendaMessage_(chatId, lines) {
+  var chunk = "";
+  lines.forEach(function(line) {
+    if (chunk.length + line.length > 3700) {
+      telegramSendMessage_(chatId, chunk);
+      chunk = "";
+    }
+    chunk += (chunk ? "\n" : "") + line;
+  });
+  if (chunk) telegramSendMessage_(chatId, chunk);
+}
+
+function telegramAgendaList_(chatId, dateText, editing) {
+  var day = dateText ? telegramAgendaDate_(dateText) : null;
+  var data = telegramAgendaRequest_({ action: "list", day: day });
+  if (!data.blocks.length) return telegramSendMessage_(chatId, "No hay bloques guardados en el piloto para esa consulta.");
+  if (editing && !day) {
+    var days = data.blocks.map(function(block) { return block.day; }).filter(function(value, i, all) { return all.indexOf(value) === i; });
+    return telegramAgendaMessage_(chatId, ["¿Qué fecha quieres modificar?"].concat(days.map(function(value) {
+      return "/modificar " + adminNormalizeDate_(value);
+    })));
+  }
+  var lines = telegramAgendaLines_(data.blocks, editing);
+  if (editing) {
+    telegramSetPending_(chatId, { kind: "pilot_edit_menu", ids: data.blocks.map(function(block) { return block.id; }) });
+    lines.push("", "Indica número y acción, por ejemplo:",
+      "2 eliminar", "2 mover 9/1/2027 13:45–15:15 C2", "2 cambiar Tomás Gómez vs Diego Fossa (e)",
+      "Eliminar deja el horario libre. El bot te mostrará el cambio antes de que confirmes.");
+  }
+  return telegramAgendaMessage_(chatId, [editing ? "¿Qué bloque quieres editar?" : "Programación del piloto 2027"].concat(lines));
+}
+
+function telegramAgendaEdit_(chatId, number, operation, argument) {
+  var menu = telegramGetPending_(chatId);
+  var id = menu && menu.kind === "pilot_edit_menu" && menu.ids[number - 1];
+  if (!id) throw new Error("Elige primero una fecha con /modificar DD/MM/AAAA.");
+  var edit = { id: id, operation: operation === "eliminar" ? "remove" : operation === "mover" ? "move" : "rename" };
+  if (operation === "mover") {
+    var target = String(argument || "").match(/^(.+?)\s+(\d{1,2}[:.]\d{2})\s*[-–—]\s*(\d{1,2}[:.]\d{2})\s*(?:c(?:ancha)?\s*)?([12])$/i);
+    if (!target) throw new Error("Ejemplo: 2 mover 9/1/2027 13:45–15:15 C2");
+    edit.destination = { day: telegramAgendaDate_(target[1]), start: telegramScheduleTime_(target[2]), end: telegramScheduleTime_(target[3]), court: target[4] };
+  } else if (operation === "cambiar") {
+    if (!argument) throw new Error("Escribe el nuevo nombre o enfrentamiento después de cambiar.");
+    edit.label = argument;
+  }
+  return telegramAgendaPreview_(chatId, null, edit);
+}
+
+function telegramAgendaPreview_(chatId, blocks, edit) {
+  var data = telegramAgendaRequest_({ action: "preview", blocks: blocks, edit: edit });
+  telegramSetPending_(chatId, { kind: "pilot_schedule", id: data.id });
+  return telegramAgendaMessage_(chatId, ["Vista previa · Piloto 2027"].concat(telegramAgendaLines_(data.blocks, false),
+    ["", "Responde /confirmar para guardar en el piloto o /cancelar para descartar."]));
+}
+
 function telegramConfirmPending_(chatId) {
   var pending = telegramGetPending_(chatId);
   if (!pending) return telegramSendMessage_(chatId, "No hay una operación pendiente o la vista previa ya venció.");
@@ -521,6 +645,11 @@ function telegramConfirmPending_(chatId) {
   var lock = LockService.getScriptLock();
   lock.waitLock(15000);
   try {
+    if (pending.kind === "pilot_schedule") {
+      var changed = telegramAgendaRequest_({ action: "confirm", id: pending.id });
+      telegramClearPending_(chatId);
+      return telegramSendMessage_(chatId, "✅ Agenda del piloto actualizada. " + changed.count + " bloques guardados.");
+    }
     if (pending.kind === "result") {
       var dashboard = adminGetDashboard_({ matchesOnly: true });
       var current = (dashboard.matches || []).find(function(match) { return match.matchId === pending.matchId; });
@@ -830,7 +959,29 @@ function telegramFriendlyPlayerName_(value, names) {
   return candidates.length === 1 ? candidates[0] : value;
 }
 
-function telegramParseSchedule_(text, matches, clubNames) {
+function telegramDateHeader_(raw, today) {
+  var line = adminNormalizeText_(String(raw || "").replace(/^[\s*#📅📆🗓️]+|[\s*:]+$/gu, ""))
+    .replace(/^(?:(?:solicitud de canchas|programacion)(?: del?| para(?: el)?)?\s*)/, "");
+  var days = ["domingo", "lunes", "martes", "miercoles", "jueves", "viernes", "sabado"];
+  var date = line.match(/^(?:(domingo|lunes|martes|miercoles|jueves|viernes|sabado)\s*,?\s*)?(\d{1,2})(?:\s+de\s+([a-z]+)|[/-](\d{1,2}))(?:(?:\s+(?:de\s+)?|[/-])(\d{4}))?$/);
+  var iso = line.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!date && !iso) return null;
+  var months = ["enero","febrero","marzo","abril","mayo","junio","julio","agosto","septiembre","octubre","noviembre","diciembre"];
+  var day = Number(iso ? iso[3] : date[2]);
+  var month = Number(iso ? iso[2] : date[3] ? months.indexOf(date[3] === "setiembre" ? "septiembre" : date[3]) + 1 : date[4]);
+  var explicitYear = iso ? iso[1] : date[5];
+  var anchor = adminComparableDate_(today || ("1/1/" + ADMIN_CONFIG.SEASON));
+  var year = Number(explicitYear || anchor.slice(0, 4));
+  if (!explicitYear && (month * 100 + day) < (Number(anchor.slice(5, 7)) * 100 + Number(anchor.slice(8, 10)))) year++;
+  var normalized = adminNormalizeDate_(day + "/" + month + "/" + year);
+  var dayName = days[new Date(Date.UTC(year, month - 1, day)).getUTCDay()];
+  if (date && date[1] && date[1] !== dayName) {
+    throw new Error("El " + normalized + " cae " + dayName + ", no " + date[1] + ". Confirma la fecha con el año.");
+  }
+  return { date: normalized, day: dayName };
+}
+
+function telegramParseSchedule_(text, matches, clubNames, today) {
   var lines = String(text || "").split(/\r?\n/);
   var weekMatch = String(text || "").match(/SEMANA\s+(\d+)/i);
   var week = weekMatch ? weekMatch[1] : "";
@@ -844,18 +995,19 @@ function telegramParseSchedule_(text, matches, clubNames) {
 
   lines.forEach(function(rawLine) {
     var line = rawLine.trim();
-    var dateMatch = line.match(/^(?:Solicitud\s+de\s+canchas\s+)?(domingo|lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bado)\s+(\d{1,2})\s+de\s+([a-záéíóúñ]+)(?:\s+de\s+(\d{4}))?\s*:?\s*$/i);
+    var dateMatch = telegramDateHeader_(line, today);
     if (dateMatch) {
-      currentDay = adminNormalizeText_(dateMatch[1]);
-      currentDate = telegramSpanishDate_(dateMatch[2], dateMatch[3], dateMatch[4] || ADMIN_CONFIG.SEASON);
+      currentDay = dateMatch.day;
+      currentDate = dateMatch.date;
       currentStart = "";
       currentEnd = "";
       return;
     }
-    var timeMatch = line.match(/(?:⏰\s*)?(\d{1,2}:\d{2})\s*-\s*(\d{1,2}:\d{2})/);
+    var timeMatch = line.match(/^(?:⏰\s*)?(\d{1,2}[:.]\d{2})\s*(?:[-–—]|a)\s*(\d{1,2}[:.]\d{2})\s*(?:h(?:rs)?\.?|horas)?\s*$/i);
     if (timeMatch && currentDate) {
-      currentStart = timeMatch[1];
-      currentEnd = timeMatch[2];
+      currentStart = telegramScheduleTime_(timeMatch[1]);
+      currentEnd = telegramScheduleTime_(timeMatch[2]);
+      if (currentEnd <= currentStart) throw new Error("El bloque debe terminar después de que empieza.");
       return;
     }
     var courtMatch = line.match(/^\*?\s*Cancha\s+(\d+)\s*:\s*(.*)$/i);
@@ -869,6 +1021,7 @@ function telegramParseSchedule_(text, matches, clubNames) {
       court: courtMatch[1],
       type: assignment.type,
       label: assignment.label,
+      rawLabel: courtMatch[2].trim(),
       player1: assignment.player1 || "",
       player2: assignment.player2 || "",
       matchId: assignment.matchId || "",
@@ -886,6 +1039,12 @@ function telegramParseSchedule_(text, matches, clubNames) {
     return all.indexOf(date) === index;
   });
   return { kind: "schedule", week: week, extraordinary: extraordinary, slots: slots, counts: counts, dates: dates, partial: dates.length === 1 };
+}
+
+function telegramScheduleTime_(value) {
+  var time = String(value).replace(".", ":").split(":").map(Number);
+  if (time[0] < 0 || time[0] > 23 || time[1] < 0 || time[1] > 59) throw new Error("Hora no válida: " + value);
+  return String(time[0]).padStart(2, "0") + ":" + String(time[1]).padStart(2, "0");
 }
 
 function telegramInferScheduleWeek_(slots, matches) {
@@ -910,13 +1069,6 @@ function telegramInferScheduleWeek_(slots, matches) {
   return Object.keys(counts).sort(function(first, second) {
     return counts[second] - counts[first] || Number(second) - Number(first);
   })[0] || "";
-}
-
-function telegramSpanishDate_(day, monthName, year) {
-  var months = { enero:1, febrero:2, marzo:3, abril:4, mayo:5, junio:6, julio:7, agosto:8, septiembre:9, setiembre:9, octubre:10, noviembre:11, diciembre:12 };
-  var month = months[adminNormalizeText_(monthName)];
-  if (!month) throw new Error("Mes no reconocido: " + monthName);
-  return adminNormalizeDate_(Number(day) + "/" + month + "/" + year);
 }
 
 function telegramScheduleAssignment_(rawValue, matches, names, date) {

@@ -150,10 +150,10 @@ test("publica el menú de comandos en Telegram", () => {
   });
   const result = context.telegramRegisterCommands_();
   const payload = JSON.parse(request.options.payload);
-  assert.equal(result.commands, 7);
+  assert.equal(result.commands, 9);
   assert.match(request.url, /setMyCommands$/);
   assert.deepEqual(Array.from(payload.commands, item => item.command), [
-    "ayuda", "programacion", "suspender_hoy", "suspender_sabado", "suspender_fecha", "confirmar", "cancelar"
+    "ayuda", "programacion", "agenda", "modificar", "suspender_hoy", "suspender_sabado", "suspender_fecha", "confirmar", "cancelar"
   ]);
 });
 
@@ -625,6 +625,7 @@ test("la vista previa completa nombres usando el padrón activo y no la lista de
       })
     }
   });
+  context.adminToday_ = () => "25/12/2026";
   context.adminGetDashboard_ = options => {
     assert.equal(options.includeActiveClubNames, true);
     return { matches, clubNames: ["Genaro Espinoza", "Nicolás Collao", "Aníbal Valenzuela", "Oscar Morales", "Luis Flores"] };
@@ -647,6 +648,21 @@ test("la vista previa completa nombres usando el padrón activo y no la lista de
   assert.doesNotMatch(sent[0], /Javier González/);
   assert.match(sent[0], /Aníbal Valenzuela \+ Oscar Morales/);
   assert.match(sent[0], /Mica - Luis Flores/);
+});
+
+test("interpreta enero del año siguiente y jornadas extraordinarias en cualquier día", () => {
+  const context = createContext();
+  const parsed = context.telegramParseSchedule_(`JORNADA EXTRAORDINARIA
+SÁBADO 2 DE ENERO
+12.00 – 13.30
+Cancha 1: Genaro - invitado
+martes 5/1
+20:00 a 22:00
+Cancha 2: Libre`, [], [], "29/12/2026");
+  assert.deepEqual(Array.from(parsed.slots, slot => [slot.date, slot.start, slot.rawLabel]), [
+    ["2/1/2027", "12:00", "Genaro - invitado"], ["5/1/2027", "20:00", "Libre"]
+  ]);
+  assert.throws(() => context.telegramDateHeader_("domingo 2 de enero", "29/12/2026"), /cae sabado/);
 });
 
 test("responde con el motivo cuando un mensaje no se puede interpretar", () => {

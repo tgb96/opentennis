@@ -1,4 +1,4 @@
-const CACHE_NAME = 'open-tennis-v91-apertura-y-cierre';
+const CACHE_NAME = 'open-tennis-v92-agenda-piloto';
 
 const CORE_ASSETS = [
   './',
