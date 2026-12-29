@@ -290,6 +290,30 @@ export function mountReservations({ managedRequest, showProfile } = {}) {
     return card;
   }
 
+  function renderConfirmedChange(article, slot) {
+    const timeline = element("ol", null, "reservation-timeline");
+    timeline.setAttribute("aria-label", "Cambio de horario");
+    for (const [block, title, state] of [
+      [slot.change, "Horario anterior", "previous"],
+      [slot, "Horario confirmado", "current"]
+    ]) {
+      const row = element("li", null, `reservation-timeline-row ${state}`);
+      const marker = element("span", state === "current" ? "✓" : null, "reservation-timeline-marker");
+      marker.setAttribute("aria-hidden", "true");
+      const details = element("div");
+      details.append(element("p", title, "reservation-timeline-label"),
+        element("p", dateLabel(block.starts_at).replace(",", ""), "reservation-timeline-day"),
+        element("p", `${timeLabel(block)} · ${block.court}`, "reservation-timeline-time"));
+      row.append(marker, details);
+      timeline.append(row);
+    }
+    article.append(timeline);
+    const proposer = slot.players.find(player => player.id === slot.created_by);
+    if (proposer) {
+      article.append(element("p", `Cambio propuesto por ${proposer.id === actor ? "ti" : proposer.name}`, "reservation-timeline-author"));
+    }
+  }
+
   function renderProposals() {
     const root = $("#proposals");
     root.replaceChildren();
@@ -299,7 +323,13 @@ export function mountReservations({ managedRequest, showProfile } = {}) {
       const article = element("article", null, "proposal");
       const pending = slot.status === "proposed";
       const needsMyAnswer = pending && slot.players.find(player => player.id === actor).decision === "pending";
-      article.append(element("h3", slot.competition || "Amistoso"), element("p", labelFor(slot)));
+      const confirmedChange = managedRequest && slot.change && !slot.request && slot.status === "confirmed" && !isTournament(slot);
+      if (confirmedChange) {
+        article.classList.add("reservation-confirmed-change");
+        article.append(element("p", slot.competition || "Amistoso", "reservation-competition"), element("h3", labelFor(slot)));
+      } else {
+        article.append(element("h3", slot.competition || "Amistoso"), element("p", labelFor(slot)));
+      }
       if (pending && slot.response_due_at && board.now) {
         article.append(element("small", deadlineLabel(slot.response_due_at)));
       }
@@ -308,7 +338,9 @@ export function mountReservations({ managedRequest, showProfile } = {}) {
         root.append(article);
         continue;
       }
-      if (slot.change) {
+      if (confirmedChange) {
+        renderConfirmedChange(article, slot);
+      } else if (slot.change) {
         const proposer = slot.players.find(player => player.id === slot.created_by);
         const summary = element("div", null, "schedule-change");
         summary.append(element("p", describeChange(slot.change, proposer)),
@@ -319,7 +351,7 @@ export function mountReservations({ managedRequest, showProfile } = {}) {
         article.append(element("small", scheduleLabel(slot)));
       }
       const statusLabel = isTournament(slot) ? "Horario fijo" : slot.change && pending ? "Cambio por confirmar" : labels[slot.status];
-      article.append(element("span", statusLabel, `tag ${slot.status}`));
+      if (!confirmedChange) article.append(element("span", statusLabel, `tag ${slot.status}`));
       if (isTournament(slot)) article.append(element("small", "W/O en caso de inasistencia."));
       if (pending && slot.change) {
         if (needsMyAnswer && slot.change.viewer_accepted) {

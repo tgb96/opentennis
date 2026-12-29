@@ -85,6 +85,34 @@
 .index-page #board .change-time { font-size:.8rem;font-weight:750; }
 .index-page #board .change-choice button { padding-inline:.5rem;font-size:.75rem; }
 .index-page #board .change-walkover { grid-column:1/-1;font-size:.75rem;color:#69341e; }
+.index-page #board .reservation-competition { color:#963e24;font-size:.72rem;font-weight:750; }
+.index-page #board .reservation-confirmed-change h3 {
+  margin-top:.15rem;color:#0b3027;font:800 1rem/1.25 Inter,system-ui,sans-serif;overflow-wrap:anywhere;
+}
+.index-page #board .reservation-timeline { display:grid;gap:5px;margin:.65rem 0 0;padding:0;list-style:none; }
+.index-page #board .reservation-timeline-row {
+  position:relative;display:grid;grid-template-columns:24px minmax(0,1fr);gap:8px;
+  padding:9px 10px;border-radius:10px;background:#fdf7ed;color:#18332a;
+}
+.index-page #board .reservation-timeline-row.current { background:#e5efe5; }
+.index-page #board .reservation-timeline-row.previous::after {
+  content:"";position:absolute;z-index:1;top:33px;bottom:-12px;left:21px;width:1px;background:#c1af92;
+}
+.index-page #board .reservation-timeline-marker {
+  position:relative;z-index:2;display:grid;place-items:center;width:24px;height:24px;border-radius:50%;
+  background:#f5e5d4;color:#963e24;font-size:.85rem;font-weight:800;
+}
+.index-page #board .previous .reservation-timeline-marker::before {
+  content:"";width:10px;height:9px;border:1.5px solid currentColor;border-top-width:3px;border-radius:2px;
+}
+.index-page #board .current .reservation-timeline-marker { background:#0d392f;color:#fff9ee; }
+.index-page #board .reservation-timeline-label {
+  color:#963e24;font-size:.65rem;font-weight:800;letter-spacing:.035em;text-transform:uppercase;
+}
+.index-page #board .reservation-timeline-day { font-size:.9rem;font-weight:800; }
+.index-page #board .reservation-timeline-time { color:#4d645a;font-size:.77rem; }
+.index-page #board .current :is(.reservation-timeline-label,.reservation-timeline-time) { color:#0d392f;font-weight:800; }
+.index-page #board .reservation-timeline-author { margin-top:.6rem;color:#4d645a;font-size:.72rem; }
 .index-page #board .recovery label { display:block;margin-top:.35rem; }
 .index-page :is(#reservation,#rejection) { width:min(calc(100% - 28px),480px);border:1px solid #deceb5;border-radius:16px;background:#fff9ef;padding:1rem;color:#10382e; }
 .index-page :is(#reservation,#rejection)::backdrop { background:#092b23aa; }

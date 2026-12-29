@@ -9,7 +9,7 @@ const endpoints = new Map([
 const playerKey = name => name.normalize("NFD").replace(/\p{Diacritic}/gu, "").trim().toLowerCase();
 const sessionStorageKey = "open-tennis-reservas-piloto";
 const playerStorageKey = "openTennisPlayerV1";
-const loadReservations = () => import("../../piloto-reservas/pilot.mjs?v=16");
+const loadReservations = () => import("../../piloto-reservas/pilot.mjs?v=17");
 const pendingProfileKey = "open-tennis-reservas-perfil-solicitado";
 const wrongAccountMessage = "Esta cuenta de Google no corresponde al jugador seleccionado. Entra con el correo asignado a tu perfil.";
 
